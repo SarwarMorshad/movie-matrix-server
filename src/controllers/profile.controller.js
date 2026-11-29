@@ -1,0 +1,179 @@
+const { collections } = require("../config/db");
+const { handle, toObjectId, escapeRegex } = require("../utils/http");
+const { isPin, hashPin, pinMatches } = require("../utils/pin");
+const { MAX_PROFILES, MAX_PROFILE_NAME, AVATARS, MAX_PIN_ATTEMPTS, PIN_LOCK_MINUTES } = require("../config/profiles");
+
+const { profiles, users } = collections;
+
+// Viewer profiles ("Who's watching?"): up to MAX_PROFILES per account, each with a
+// name, an avatar and an optional 4-digit PIN. The first (primary) profile is made
+// from the account name and can't be deleted. Always scoped to the caller's uid.
+
+// What the client sees: never the PIN hash
+const toProfile = (p) => ({
+  id: String(p._id),
+  name: p.name,
+  avatar: p.avatar,
+  isPrimary: Boolean(p.isPrimary),
+  hasPin: Boolean(p.pinHash),
+  createdAt: p.createdAt,
+});
+
+const cleanName = (value) => {
+  const text = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+  if (!text) return { error: "Give the profile a name" };
+  if (text.length > MAX_PROFILE_NAME) return { error: `Profile names can be at most ${MAX_PROFILE_NAME} characters` };
+  return { value: text };
+};
+
+const cleanAvatar = (value) => (AVATARS.includes(value) ? { value } : { error: "Pick one of the avatars" });
+
+const nameTaken = async (uid, name, exceptId) =>
+  Boolean(
+    await profiles.findOne({
+      uid,
+      name: { $regex: `^${escapeRegex(name)}$`, $options: "i" },
+      ...(exceptId ? { _id: { $ne: exceptId } } : {}),
+    })
+  );
+
+// Loads the caller's profile in :id, or sends 400/404 and returns null
+async function loadOwnProfile(req, res) {
+  const _id = toObjectId(req.params.id);
+  if (!_id) {
+    res.status(400).send({ message: "Invalid profile id" });
+    return null;
+  }
+  const profile = await profiles.findOne({ _id, uid: req.user.uid });
+  if (!profile) {
+    res.status(404).send({ message: "Profile not found" });
+    return null;
+  }
+  return profile;
+}
+
+// Checks `pin` against a locked profile, counting wrong tries; after MAX_PIN_ATTEMPTS
+// the profile is locked for PIN_LOCK_MINUTES. Sends the error itself and returns false.
+async function checkPin(profile, pin, res) {
+  if (!profile.pinHash) return true;
+  if (profile.pinLockedUntil && profile.pinLockedUntil > new Date()) {
+    res.status(429).send({ code: "PIN_LOCKED", message: `Too many wrong PINs. Try again in a few minutes.` });
+    return false;
+  }
+  if (pinMatches(pin, profile.pinHash)) {
+    if (profile.failedPins) await profiles.updateOne({ _id: profile._id }, { $set: { failedPins: 0, pinLockedUntil: null } });
+    return true;
+  }
+  const failed = (profile.failedPins || 0) + 1;
+  const lock = failed >= MAX_PIN_ATTEMPTS;
+  await profiles.updateOne(
+    { _id: profile._id },
+    { $set: lock ? { failedPins: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MINUTES * 60 * 1000) } : { failedPins: failed } }
+  );
+  res.status(lock ? 429 : 403).send({
+    code: lock ? "PIN_LOCKED" : "WRONG_PIN",
+    message: lock ? "Too many wrong PINs. Try again in a few minutes." : "That PIN isn't right",
+  });
+  return false;
+}
+
+// GET /profiles -> [profile], oldest first. Creates the primary profile on first use.
+const listProfiles = handle("Error fetching profiles", async (req, res) => {
+  const { uid } = req.user;
+  let list = await profiles.find({ uid }).sort({ createdAt: 1 }).toArray();
+  if (!list.length) {
+    const account = await users.findOne({ email: req.user.email });
+    const fromAccount = (account?.name || req.user.name || req.user.email?.split("@")[0] || "Me").trim();
+    const primary = {
+      name: fromAccount.split(" ")[0].slice(0, MAX_PROFILE_NAME) || "Me",
+      avatar: AVATARS[0],
+      pinHash: null,
+      createdAt: new Date(),
+    };
+    // upsert (uid and isPrimary come from the filter), so two tabs loading at once
+    // can't create two primaries
+    await profiles.updateOne({ uid, isPrimary: true }, { $setOnInsert: primary }, { upsert: true });
+    list = await profiles.find({ uid }).sort({ createdAt: 1 }).toArray();
+  }
+  res.send(list.map(toProfile));
+});
+
+// POST /profiles { name, avatar, pin? }
+const createProfile = handle("Error creating profile", async (req, res) => {
+  const { uid } = req.user;
+  if ((await profiles.countDocuments({ uid })) >= MAX_PROFILES) {
+    return res.status(409).send({ code: "PROFILE_LIMIT", message: `You can have up to ${MAX_PROFILES} profiles` });
+  }
+  const name = cleanName(req.body.name);
+  if (name.error) return res.status(400).send({ message: name.error });
+  const avatar = cleanAvatar(req.body.avatar);
+  if (avatar.error) return res.status(400).send({ message: avatar.error });
+  if (req.body.pin != null && !isPin(req.body.pin)) return res.status(400).send({ message: "A PIN is 4 digits" });
+  if (await nameTaken(uid, name.value)) return res.status(409).send({ message: "You already have a profile with that name" });
+
+  const profile = {
+    uid,
+    name: name.value,
+    avatar: avatar.value,
+    isPrimary: false,
+    pinHash: req.body.pin ? hashPin(req.body.pin) : null,
+    createdAt: new Date(),
+  };
+  const { insertedId } = await profiles.insertOne(profile);
+  res.status(201).send(toProfile({ ...profile, _id: insertedId }));
+});
+
+// PATCH /profiles/:id { name?, avatar?, pin?, removePin?, currentPin? }
+// Changing or removing the PIN of a locked profile needs its current PIN.
+const updateProfile = handle("Error updating profile", async (req, res) => {
+  const profile = await loadOwnProfile(req, res);
+  if (!profile) return;
+  const { name, avatar, pin, removePin, currentPin } = req.body;
+  const changes = {};
+
+  if (name !== undefined) {
+    const clean = cleanName(name);
+    if (clean.error) return res.status(400).send({ message: clean.error });
+    if (await nameTaken(req.user.uid, clean.value, profile._id)) {
+      return res.status(409).send({ message: "You already have a profile with that name" });
+    }
+    changes.name = clean.value;
+  }
+  if (avatar !== undefined) {
+    const clean = cleanAvatar(avatar);
+    if (clean.error) return res.status(400).send({ message: clean.error });
+    changes.avatar = clean.value;
+  }
+  if (pin !== undefined || removePin) {
+    if (!(await checkPin(profile, currentPin, res))) return;
+    if (removePin) changes.pinHash = null;
+    else if (!isPin(pin)) return res.status(400).send({ message: "A PIN is 4 digits" });
+    else changes.pinHash = hashPin(pin);
+    changes.failedPins = 0;
+    changes.pinLockedUntil = null;
+  }
+  if (!Object.keys(changes).length) return res.status(400).send({ message: "Nothing to change" });
+
+  await profiles.updateOne({ _id: profile._id }, { $set: { ...changes, updatedAt: new Date() } });
+  res.send(toProfile({ ...profile, ...changes }));
+});
+
+// DELETE /profiles/:id { currentPin? } — not the primary profile
+const deleteProfile = handle("Error deleting profile", async (req, res) => {
+  const profile = await loadOwnProfile(req, res);
+  if (!profile) return;
+  if (profile.isPrimary) return res.status(400).send({ message: "The main profile can't be deleted" });
+  if (!(await checkPin(profile, req.body?.currentPin, res))) return;
+  await profiles.deleteOne({ _id: profile._id });
+  res.send({ deleted: true });
+});
+
+// POST /profiles/:id/unlock { pin } -> { unlocked: true }
+const unlockProfile = handle("Error unlocking profile", async (req, res) => {
+  const profile = await loadOwnProfile(req, res);
+  if (!profile) return;
+  if (!(await checkPin(profile, req.body?.pin, res))) return;
+  res.send({ unlocked: true });
+});
+
+module.exports = { listProfiles, createProfile, updateProfile, deleteProfile, unlockProfile };
