@@ -15,6 +15,7 @@ const user = require("../controllers/user.controller");
 const tv = require("../controllers/tv.controller");
 const film = require("../controllers/film.controller");
 const search = require("../controllers/search.controller");
+const profile = require("../controllers/profile.controller");
 
 const router = express.Router();
 
@@ -72,6 +73,13 @@ router.get("/films/:id", film.getFilm);
 
 // ---------- Search (films + series from TMDB, and members' movies) ----------
 router.get("/search", search.search); // ?q=&type=all|film|series&page
+
+// ---------- Viewer profiles ("Who's watching?"), always the logged-in account's own ----------
+router.get("/profiles", verifyToken, profile.listProfiles); // creates the main profile on first use
+router.post("/profiles", verifyToken, profile.createProfile); // { name, avatar, pin? } — up to 5
+router.patch("/profiles/:id", verifyToken, profile.updateProfile); // { name?, avatar?, pin?, removePin?, currentPin? }
+router.delete("/profiles/:id", verifyToken, profile.deleteProfile); // { currentPin? } — not the main profile
+router.post("/profiles/:id/unlock", verifyToken, profile.unlockProfile); // { pin }
 
 // ---------- Users ----------
 router.post("/users", verifyTokenAllowUnverified, user.saveUser); // allowed before the email is verified
