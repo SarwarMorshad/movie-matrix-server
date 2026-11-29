@@ -237,6 +237,22 @@ GET /search?q=&type=all|film|series&page=
 
 Returns `{ query, results, members, page, totalPages, total }`. `results` are TMDB film and series cards (each with `type: "film"` or `"series"`; people and titles without a poster are left out). `members` holds up to 12 of the members' own movies whose title matches, on page 1 only.
 
+### Profile Routes ("Who's watching?")
+
+Each account can have up to 5 viewer profiles. All routes need a logged-in user and only ever touch that account's own profiles.
+
+```http
+GET    /profiles                # list, oldest first; creates the main profile from the account name on first use
+POST   /profiles                # { name, avatar, pin? } -> 201 profile; 409 PROFILE_LIMIT when there are 5
+PATCH  /profiles/:id            # { name?, avatar?, pin?, removePin?, currentPin? }
+DELETE /profiles/:id            # { currentPin? }; the main profile can't be deleted
+POST   /profiles/:id/unlock     # { pin } -> { unlocked: true }
+```
+
+A profile is `{ id, name, avatar, isPrimary, hasPin, createdAt }`. Names are 1–20 characters and unique per account (ignoring case). `avatar` is one of `avatar-1` … `avatar-12` (drawn by the client).
+
+**PIN lock:** a PIN is 4 digits, stored as a salted scrypt hash and never returned. Changing or removing the PIN, or deleting a locked profile, needs `currentPin`. A wrong PIN gives `403 WRONG_PIN`; after 5 wrong tries the profile is locked for 5 minutes (`429 PIN_LOCKED`). For now the PIN guards opening a profile in the app; once lists become per-profile (Phase 17) the server will check it for those too.
+
 ### Movie Routes
 
 When adding or editing a movie, the server only keeps these fields and checks them: `title`, `genre` (one of the 15 genres in `src/utils/movieInput.js`), `releaseYear` (1888 to five years from now), `director`, `cast`, `rating` (0–10), `duration` (1–900 minutes), `plotSummary` (10+ characters), `posterUrl` (`http(s)` link), `language`, `country`. Anything else is ignored; bad values get a `400` with a message.
