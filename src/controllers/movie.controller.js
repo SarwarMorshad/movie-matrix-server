@@ -2,6 +2,7 @@ const { collections } = require("../config/db");
 const { handle, toObjectId, escapeRegex } = require("../utils/http");
 const { isOwnerOrAdmin } = require("../middleware/auth");
 const { cleanMovieInput } = require("../utils/movieInput");
+const { KIDS_MEMBER_GENRES, isKidsRequest } = require("../config/kids");
 
 const { movies, reviews } = collections;
 
@@ -35,12 +36,15 @@ const readLimit = (req, fallback) => {
   return Number.isInteger(n) && n > 0 ? Math.min(n, 50) : fallback;
 };
 
+// ?kids=1 (a kids profile): only family-friendly genres
+const kidsFilter = (req) => (isKidsRequest(req) ? { genre: { $in: KIDS_MEMBER_GENRES } } : {});
+
 const getTopRatedMovies = handle("Error fetching top rated movies", async (req, res) => {
-  res.send(await movies.find().sort({ rating: -1 }).limit(readLimit(req, 5)).toArray());
+  res.send(await movies.find(kidsFilter(req)).sort({ rating: -1 }).limit(readLimit(req, 5)).toArray());
 });
 
 const getRecentMovies = handle("Error fetching recent movies", async (req, res) => {
-  res.send(await movies.find().sort({ _id: -1 }).limit(readLimit(req, 6)).toArray());
+  res.send(await movies.find(kidsFilter(req)).sort({ _id: -1 }).limit(readLimit(req, 6)).toArray());
 });
 
 // Filtered, sorted, paginated list for the All Movies page.
@@ -57,9 +61,10 @@ const SORTS = {
 
 const browseMovies = handle("Error browsing movies", async (req, res) => {
   const { search, genre, language, minRating, sort } = req.query;
-  const filter = {};
+  const filter = kidsFilter(req);
   if (search?.trim()) filter.title = { $regex: escapeRegex(search.trim().slice(0, 100)), $options: "i" };
-  if (genre) filter.genre = String(genre);
+  // A kids profile can only narrow its own genres down, never widen them
+  if (genre) filter.genre = isKidsRequest(req) && !KIDS_MEMBER_GENRES.includes(String(genre)) ? { $in: [] } : String(genre);
   if (language) filter.language = String(language);
   const min = parseFloat(minRating);
   if (Number.isFinite(min) && min > 0) filter.rating = { $gte: min };

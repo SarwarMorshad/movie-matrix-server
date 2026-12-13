@@ -76,8 +76,8 @@ router.get("/search", search.search); // ?q=&type=all|film|series&page
 
 // ---------- Viewer profiles ("Who's watching?"), always the logged-in account's own ----------
 router.get("/profiles", verifyToken, profile.listProfiles); // creates the main profile on first use
-router.post("/profiles", verifyToken, profile.createProfile); // { name, avatar, pin? } — up to 5
-router.patch("/profiles/:id", verifyToken, profile.updateProfile); // { name?, avatar?, pin?, removePin?, currentPin? }
+router.post("/profiles", verifyToken, profile.createProfile); // { name, avatar, pin?, isKids? } — up to 5
+router.patch("/profiles/:id", verifyToken, profile.updateProfile); // { name?, avatar?, isKids?, pin?, removePin?, currentPin? }
 router.delete("/profiles/:id", verifyToken, profile.deleteProfile); // { currentPin? } — not the main profile
 router.post("/profiles/:id/unlock", verifyToken, profile.unlockProfile); // { pin }
 
