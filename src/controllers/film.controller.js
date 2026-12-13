@@ -1,11 +1,33 @@
 const { tmdbGet, image } = require("../services/tmdb");
 const { HOUR, handleTmdb, round1, yearOf, pageOf, positiveInt, pickTrailerKey, pickLogoPath, toPage } = require("../utils/tmdbShape");
+const { KIDS_MOVIE_RATINGS, KIDS_MOVIE_GENRES, isKidsRequest } = require("../config/kids");
 
 // Movies from TMDB ("films", to keep them apart from the members' movies in
 // MongoDB), reshaped into the simple objects the client uses.
 
 const LISTS = ["trending", "popular", "top_rated", "now_playing", "upcoming"];
 const SORTS = { popular: "popularity.desc", rating: "vote_average.desc", newest: "primary_release_date.desc" };
+
+const dateIn = (days) => new Date(Date.now() + days * 24 * 3600 * 1000).toISOString().slice(0, 10);
+
+// Kids profiles (?kids=1): only films rated G or PG in the US
+const KIDS_RATED = { certification_country: "US", certification: KIDS_MOVIE_RATINGS.join("|"), include_adult: false };
+// Each list for kids, as a discover query. Coming-soon films rarely have a rating yet,
+// so that one uses the Animation / Family genres instead.
+const KIDS_LISTS = {
+  trending: () => ({ ...KIDS_RATED, sort_by: "popularity.desc" }),
+  popular: () => ({ ...KIDS_RATED, sort_by: "popularity.desc", "vote_count.gte": 50 }),
+  top_rated: () => ({ ...KIDS_RATED, sort_by: "vote_average.desc", "vote_count.gte": 300 }),
+  now_playing: () => ({ ...KIDS_RATED, sort_by: "popularity.desc", "primary_release_date.gte": dateIn(-60), "primary_release_date.lte": dateIn(0) }),
+  upcoming: () => ({
+    sort_by: "popularity.desc",
+    with_genres: KIDS_MOVIE_GENRES.join("|"),
+    without_genres: "27|53|80", // no Horror, Thriller or Crime
+    include_adult: false,
+    "primary_release_date.gte": dateIn(1),
+  }),
+};
+const isKidsFilm = (m) => (m.genre_ids || []).some((g) => KIDS_MOVIE_GENRES.includes(g));
 
 // One film in a list or row
 const toCard = (m) => ({
@@ -25,6 +47,9 @@ const toCard = (m) => ({
 const getList = handleTmdb("Error fetching film list", async (req, res) => {
   const { list } = req.params;
   if (!LISTS.includes(list)) return res.status(400).send({ message: `List must be one of: ${LISTS.join(", ")}` });
+  if (isKidsRequest(req)) {
+    return res.send(toPage(await tmdbGet("/discover/movie", { ...KIDS_LISTS[list](), page: pageOf(req) }, 6 * HOUR), toCard));
+  }
   const path = list === "trending" ? "/trending/movie/week" : `/movie/${list}`;
   res.send(toPage(await tmdbGet(path, { page: pageOf(req) }, 6 * HOUR), toCard));
 });
@@ -46,6 +71,7 @@ const discover = handleTmdb("Error discovering films", async (req, res) => {
     params["primary_release_date.lte"] = new Date().toISOString().slice(0, 10);
     params["vote_count.gte"] = 20; // skip near-unknown titles
   }
+  if (isKidsRequest(req)) Object.assign(params, KIDS_RATED);
   res.send(toPage(await tmdbGet("/discover/movie", params, 6 * HOUR), toCard));
 });
 
@@ -59,6 +85,10 @@ const getFilm = handleTmdb("Error fetching film", async (req, res) => {
   // US age rating, e.g. "PG-13"
   const usRelease = m.release_dates?.results?.find((r) => r.iso_3166_1 === "US");
   const certification = usRelease?.release_dates?.find((d) => d.certification)?.certification || null;
+  const kids = isKidsRequest(req);
+  if (kids && !KIDS_MOVIE_RATINGS.includes(certification)) {
+    return res.status(403).send({ code: "KIDS_BLOCKED", message: "This title isn't available in a Kids profile" });
+  }
 
   res.send({
     ...toCard(m),
@@ -78,7 +108,10 @@ const getFilm = handleTmdb("Error fetching film", async (req, res) => {
       character: c.character,
       photoUrl: image(c.profile_path, "w185"),
     })),
-    similar: (m.recommendations?.results || []).filter((s) => s.poster_path).slice(0, 12).map(toCard),
+    similar: (m.recommendations?.results || [])
+      .filter((s) => s.poster_path && (!kids || isKidsFilm(s)))
+      .slice(0, 12)
+      .map(toCard),
   });
 });
 
@@ -86,4 +119,4 @@ const getFilm = handleTmdb("Error fetching film", async (req, res) => {
 // Throws TmdbError (404 when the film doesn't exist).
 const fetchFilmCard = async (id) => toCard(await tmdbGet(`/movie/${id}`, {}, 24 * HOUR));
 
-module.exports = { getList, getGenres, discover, getFilm, fetchFilmCard, toCard };
+module.exports = { getList, getGenres, discover, getFilm, fetchFilmCard, toCard, isKidsFilm };
