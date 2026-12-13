@@ -1,10 +1,26 @@
 const { tmdbGet, image } = require("../services/tmdb");
 const { HOUR, handleTmdb, round1, yearOf, pageOf, positiveInt, pickTrailerKey, pickLogoPath, toPage: toPageOf } = require("../utils/tmdbShape");
+const { KIDS_TV_RATINGS, KIDS_TV_GENRES, KIDS_TV_EXCLUDED_GENRES, isKidsRequest } = require("../config/kids");
 
 // TV series from TMDB, reshaped into the simple objects the client uses.
 
 const LISTS = ["trending", "popular", "top_rated", "airing_today", "on_the_air"];
 const SORTS = { popular: "popularity.desc", rating: "vote_average.desc", newest: "first_air_date.desc" };
+
+const dateIn = (days) => new Date(Date.now() + days * 24 * 3600 * 1000).toISOString().slice(0, 10);
+
+// Kids profiles (?kids=1). TMDB can't filter TV by age rating, so kids rows use the
+// Kids and Family genres (minus Crime, Drama, War & Politics); a series page checks
+// the real US rating.
+const KIDS_GENRES = { with_genres: KIDS_TV_GENRES.join("|"), without_genres: KIDS_TV_EXCLUDED_GENRES.join("|") };
+const KIDS_LISTS = {
+  trending: () => ({ ...KIDS_GENRES, sort_by: "popularity.desc" }),
+  popular: () => ({ ...KIDS_GENRES, sort_by: "popularity.desc", "vote_count.gte": 20 }),
+  top_rated: () => ({ ...KIDS_GENRES, sort_by: "vote_average.desc", "vote_count.gte": 100 }),
+  airing_today: () => ({ ...KIDS_GENRES, sort_by: "popularity.desc", "air_date.gte": dateIn(0), "air_date.lte": dateIn(0) }),
+  on_the_air: () => ({ ...KIDS_GENRES, sort_by: "popularity.desc", "air_date.gte": dateIn(0), "air_date.lte": dateIn(7) }),
+};
+const isKidsSeries = (t) => (t.genre_ids || (t.genres || []).map((g) => g.id)).some((g) => KIDS_TV_GENRES.includes(g));
 
 // One series in a list or grid
 const toCard = (t) => ({
@@ -26,6 +42,9 @@ const toPage = (data) => toPageOf(data, toCard);
 const getList = handleTmdb("Error fetching TV list", async (req, res) => {
   const { list } = req.params;
   if (!LISTS.includes(list)) return res.status(400).send({ message: `List must be one of: ${LISTS.join(", ")}` });
+  if (isKidsRequest(req)) {
+    return res.send(toPage(await tmdbGet("/discover/tv", { ...KIDS_LISTS[list](), page: pageOf(req) }, 6 * HOUR)));
+  }
   const path = list === "trending" ? "/trending/tv/week" : `/tv/${list}`;
   res.send(toPage(await tmdbGet(path, { page: pageOf(req) }, 6 * HOUR)));
 });
@@ -44,6 +63,11 @@ const discover = handleTmdb("Error discovering TV", async (req, res) => {
   // Without a vote floor, "top rated" fills up with shows that have one 10/10 vote
   if (req.query.sort === "rating") params["vote_count.gte"] = 200;
   if (req.query.sort === "newest") params["first_air_date.lte"] = new Date().toISOString().slice(0, 10);
+  if (isKidsRequest(req)) {
+    // A picked genre AND (Kids or Family)
+    params.with_genres = [genre, KIDS_GENRES.with_genres].filter(Boolean).join(",");
+    params.without_genres = KIDS_GENRES.without_genres;
+  }
   res.send(toPage(await tmdbGet("/discover/tv", params, 6 * HOUR)));
 });
 
@@ -62,6 +86,11 @@ const getSeries = handleTmdb("Error fetching series", async (req, res) => {
   const t = await tmdbGet(`/tv/${id}`, { append_to_response: "credits,videos,recommendations,content_ratings,images", include_image_language: "en,null" }, 24 * HOUR);
 
   const usRating = t.content_ratings?.results?.find((r) => r.iso_3166_1 === "US")?.rating || null;
+  const kids = isKidsRequest(req);
+  // Rated: the rating must be up to TV-PG. Not rated in the US: it must be a Kids / Family show.
+  if (kids && (usRating ? !KIDS_TV_RATINGS.includes(usRating) : !isKidsSeries(t))) {
+    return res.status(403).send({ code: "KIDS_BLOCKED", message: "This title isn't available in a Kids profile" });
+  }
 
   res.send({
     ...toCard(t),
@@ -94,7 +123,10 @@ const getSeries = handleTmdb("Error fetching series", async (req, res) => {
       character: c.character,
       photoUrl: image(c.profile_path, "w185"),
     })),
-    similar: (t.recommendations?.results || []).filter((s) => s.poster_path).slice(0, 10).map(toCard),
+    similar: (t.recommendations?.results || [])
+      .filter((s) => s.poster_path && (!kids || isKidsSeries(s)))
+      .slice(0, 10)
+      .map(toCard),
   });
 });
 
@@ -127,4 +159,4 @@ const getSeason = handleTmdb("Error fetching season", async (req, res) => {
 // Throws TmdbError (404 when the series doesn't exist).
 const fetchSeriesCard = async (id) => toCard(await tmdbGet(`/tv/${id}`, {}, 24 * HOUR));
 
-module.exports = { getList, getGenres, discover, search, getSeries, getSeason, fetchSeriesCard, toCard };
+module.exports = { getList, getGenres, discover, search, getSeries, getSeason, fetchSeriesCard, toCard, isKidsSeries };
