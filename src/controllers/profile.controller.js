@@ -15,6 +15,7 @@ const toProfile = (p) => ({
   name: p.name,
   avatar: p.avatar,
   isPrimary: Boolean(p.isPrimary),
+  isKids: Boolean(p.isKids),
   hasPin: Boolean(p.pinHash),
   createdAt: p.createdAt,
 });
@@ -98,7 +99,7 @@ const listProfiles = handle("Error fetching profiles", async (req, res) => {
   res.send(list.map(toProfile));
 });
 
-// POST /profiles { name, avatar, pin? }
+// POST /profiles { name, avatar, pin?, isKids? }
 const createProfile = handle("Error creating profile", async (req, res) => {
   const { uid } = req.user;
   if ((await profiles.countDocuments({ uid })) >= MAX_PROFILES) {
@@ -116,6 +117,7 @@ const createProfile = handle("Error creating profile", async (req, res) => {
     name: name.value,
     avatar: avatar.value,
     isPrimary: false,
+    isKids: req.body.isKids === true,
     pinHash: req.body.pin ? hashPin(req.body.pin) : null,
     createdAt: new Date(),
   };
@@ -123,13 +125,19 @@ const createProfile = handle("Error creating profile", async (req, res) => {
   res.status(201).send(toProfile({ ...profile, _id: insertedId }));
 });
 
-// PATCH /profiles/:id { name?, avatar?, pin?, removePin?, currentPin? }
+// PATCH /profiles/:id { name?, avatar?, isKids?, pin?, removePin?, currentPin? }
 // Changing or removing the PIN of a locked profile needs its current PIN.
 const updateProfile = handle("Error updating profile", async (req, res) => {
   const profile = await loadOwnProfile(req, res);
   if (!profile) return;
-  const { name, avatar, pin, removePin, currentPin } = req.body;
+  const { name, avatar, isKids, pin, removePin, currentPin } = req.body;
   const changes = {};
+
+  if (isKids !== undefined) {
+    if (typeof isKids !== "boolean") return res.status(400).send({ message: "isKids must be true or false" });
+    if (isKids && profile.isPrimary) return res.status(400).send({ message: "The main profile can't be a Kids profile" });
+    changes.isKids = isKids;
+  }
 
   if (name !== undefined) {
     const clean = cleanName(name);

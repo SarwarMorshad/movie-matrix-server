@@ -249,9 +249,20 @@ DELETE /profiles/:id            # { currentPin? }; the main profile can't be del
 POST   /profiles/:id/unlock     # { pin } -> { unlocked: true }
 ```
 
-A profile is `{ id, name, avatar, isPrimary, hasPin, createdAt }`. Names are 1–20 characters and unique per account (ignoring case). `avatar` is one of `avatar-1` … `avatar-12` (drawn by the client).
+A profile is `{ id, name, avatar, isPrimary, isKids, hasPin, createdAt }`. `isKids: true` makes it a Kids profile (not allowed for the main profile). Names are 1–20 characters and unique per account (ignoring case). `avatar` is one of `avatar-1` … `avatar-12` (drawn by the client).
 
 **PIN lock:** a PIN is 4 digits, stored as a salted scrypt hash and never returned. Changing or removing the PIN, or deleting a locked profile, needs `currentPin`. A wrong PIN gives `403 WRONG_PIN`; after 5 wrong tries the profile is locked for 5 minutes (`429 PIN_LOCKED`). For now the PIN guards opening a profile in the app; once lists become per-profile (Phase 17) the server will check it for those too.
+
+### Kids profiles
+
+While a Kids profile is in use, the client adds `?kids=1` to catalogue requests, and the server only returns titles **up to PG** (rules in `src/config/kids.js`):
+
+- **Films** (`/films/lists/:list`, `/films/discover`): only US ratings G and PG. "Coming soon" uses the Animation / Family genres, since unreleased films rarely have a rating yet.
+- **TV** (`/tv/lists/:list`, `/tv/discover`): TMDB can't filter TV by rating, so the Kids and Family genres are used (without Crime, Drama, War & Politics).
+- **Title pages** (`/films/:id`, `/tv/:id`): anything rated above PG / TV-PG (or an unrated film) gives `403 KIDS_BLOCKED`; "More like this" is filtered too.
+- **Search** keeps only Animation / Family films and Kids / Family series; **members' movies** (`/movies-top-rated`, `/movies-recent`, `/movies-browse`) only the Animation genre.
+
+`kids=1` is a viewing filter set by the app, not a security boundary.
 
 ### Movie Routes
 
