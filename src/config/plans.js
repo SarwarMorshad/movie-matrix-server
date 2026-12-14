@@ -14,3 +14,14 @@ const CLIENT_URLS = (process.env.CLIENT_URLS || "http://localhost:5173,https://m
   .filter(Boolean);
 
 module.exports = { PAID_PLANS, PLAN_KEYS, INTERVALS, CLIENT_URLS };
+
+// What each plan allows (Infinity = no limit). Shown on the client's Plans page.
+const PLAN_LIMITS = {
+  free: { myList: 50, movies: 10, profiles: 1, kids: false },
+  pro: { myList: Infinity, movies: Infinity, profiles: 2, kids: true },
+  premium: { myList: Infinity, movies: Infinity, profiles: 5, kids: true },
+};
+const limitsFor = (plan) => PLAN_LIMITS[plan] || PLAN_LIMITS.free;
+
+module.exports.PLAN_LIMITS = PLAN_LIMITS;
+module.exports.limitsFor = limitsFor;

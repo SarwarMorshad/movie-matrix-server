@@ -85,6 +85,8 @@ router.post("/profiles/:id/unlock", verifyToken, profile.unlockProfile); // { pi
 // ---------- Billing (Stripe Checkout, test mode) ----------
 router.post("/billing/checkout", verifyToken, billing.createCheckout); // { plan: pro | premium, interval: monthly | yearly } -> { url }
 router.get("/billing/checkout/:sessionId", verifyToken, billing.confirmCheckout); // after paying -> { plan, interval }
+router.post("/billing/portal", verifyToken, billing.openPortal); // -> { url } of Stripe's Customer Portal
+router.post("/billing/sync", verifyToken, billing.syncBilling); // after the portal -> { plan, limits, billing }
 
 // ---------- Users ----------
 router.post("/users", verifyTokenAllowUnverified, user.saveUser); // allowed before the email is verified
