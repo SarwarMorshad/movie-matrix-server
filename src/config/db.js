@@ -24,6 +24,7 @@ const collections = {
   profiles: db.collection("profiles"),
   profileSessions: db.collection("profileSessions"),
   history: db.collection("history"),
+  settings: db.collection("settings"),
 };
 
 module.exports = { client, db, collections };

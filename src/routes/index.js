@@ -18,6 +18,7 @@ const film = require("../controllers/film.controller");
 const search = require("../controllers/search.controller");
 const profile = require("../controllers/profile.controller");
 const history = require("../controllers/history.controller");
+const billing = require("../controllers/billing.controller");
 
 const router = express.Router();
 
@@ -88,6 +89,12 @@ router.get("/history/me", verifyToken, withProfile, history.getHistory); // ?lim
 router.post("/history", verifyToken, withProfile, history.recordView); // { type: film | series | movie, id }
 router.delete("/history/me", verifyToken, withProfile, history.clearHistory);
 router.delete("/history/me/:type/:id", verifyToken, withProfile, history.removeView);
+
+// ---------- Billing (Stripe Checkout, test mode) ----------
+router.post("/billing/checkout", verifyToken, billing.createCheckout); // { plan: pro | premium, interval: monthly | yearly } -> { url }
+router.get("/billing/checkout/:sessionId", verifyToken, billing.confirmCheckout); // after paying -> { plan, interval }
+router.post("/billing/portal", verifyToken, billing.openPortal); // -> { url } of Stripe's Customer Portal
+router.post("/billing/sync", verifyToken, billing.syncBilling); // after the portal -> { plan, limits, billing }
 
 // ---------- Users ----------
 router.post("/users", verifyTokenAllowUnverified, user.saveUser); // allowed before the email is verified

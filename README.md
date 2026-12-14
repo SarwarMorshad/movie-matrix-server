@@ -162,9 +162,18 @@ FIREBASE_SERVICE_ACCOUNT_PATH=../serviceAccountKey.json
 TMDB_ACCESS_TOKEN=your-tmdb-api-read-access-token   # preferred
 TMDB_API_KEY=your-tmdb-v3-api-key
 
+# Stripe (paid plans). Use a TEST-mode secret key. Without it the /billing routes return 503.
+STRIPE_SECRET_KEY=sk_test_...
+# Signing secret of the Stripe webhook endpoint (whsec_…). Without it /webhooks/stripe returns 503.
+STRIPE_WEBHOOK_SECRET=whsec_...
+# Client addresses Stripe may send people back to after checkout (comma-separated, optional)
+CLIENT_URLS=http://localhost:5173,https://moviematrixbyshovon.netlify.app
+
 # Server Configuration
 PORT=3000
 ```
+
+**Getting a Stripe test key:** in the Stripe dashboard, switch on **Test mode**, then **Developers → API keys** and copy the **Secret key** (`sk_test_…`). No products need setting up: checkout prices come from `src/config/plans.js`. Pay with Stripe's test card `4242 4242 4242 4242`, any future date and any CVC.
 
 **Getting a TMDB token:** create a free account at themoviedb.org, then go to **Settings → API**, request an API key (Developer) and copy the **API Read Access Token**. Without it the `/tv/*` and `/films/*` routes return `503`.
 
@@ -278,6 +287,38 @@ While a Kids profile is in use, the client adds `?kids=1` to catalogue requests,
 - **Search** keeps only Animation / Family films and Kids / Family series; **members' movies** (`/movies-top-rated`, `/movies-recent`, `/movies-browse`) only the Animation genre.
 
 `kids=1` is a viewing filter set by the app, not a security boundary.
+
+### Billing Routes (Stripe Checkout, test mode)
+
+```http
+POST /billing/checkout             # { plan: "pro" | "premium", interval: "monthly" | "yearly" } -> { url } of a Stripe payment page
+GET  /billing/checkout/:sessionId  # after paying: checks the session with Stripe, then -> { plan, interval }
+```
+
+Both need a logged-in user. Prices come from `src/config/plans.js` (never from the client). Stripe returns people to `<client>/plans/success?session_id=…`, where the client calls the second route; the server only changes the plan if Stripe says that session is complete and paid, and belongs to the caller. The user gets `plan` and `billing: { interval, customerId, subscriptionId, since }`. Moving from one paid plan to another cancels the old Stripe subscription, so nobody pays for two. 
+
+#### Managing a plan, and staying in sync with Stripe
+
+```http
+POST /billing/portal     # -> { url } of Stripe's Customer Portal (cancel at period end, update card, invoices)
+POST /billing/sync       # re-reads the member's subscription from Stripe -> { plan, limits, billing }
+POST /webhooks/stripe    # Stripe's signed notifications (raw body, checked with STRIPE_WEBHOOK_SECRET)
+```
+
+The portal's settings are created through the API the first time and remembered in the `settings` collection, so nothing needs setting up in the Stripe dashboard. Plan changes stay on the Plans page. The client calls `/billing/sync` when the member comes back from the portal, so the page is right straight away; the webhook keeps everything right afterwards (renewals, failed payments, a cancelled plan ending). It handles `checkout.session.completed`, `customer.subscription.updated` and `customer.subscription.deleted`, and only the account's current subscription can change its plan. `GET /users/me` returns `plan`, `limits` and `billing: { interval, status, renewsAt, endsAt, canManage }` — never Stripe ids.
+
+**Setting up the webhook (test mode):** in Stripe go to **Developers → Webhooks → Add endpoint**, use `https://<your-server>/webhooks/stripe`, pick the three events above, then copy the endpoint's **Signing secret** (`whsec_…`) into `STRIPE_WEBHOOK_SECRET` on Vercel. Locally, `stripe listen --forward-to localhost:3000/webhooks/stripe` prints a secret to use instead.
+
+#### Plan limits
+
+| | Free | Pro | Premium |
+|---|---|---|---|
+| My List (whole account) | 50 titles | unlimited | unlimited |
+| Movies you can add | 10 | unlimited | unlimited |
+| Profiles | 1 | 2 | 5 |
+| Kids profiles | no | yes | yes |
+
+Going over a limit gives `403 { code: "PLAN_LIMIT", limit, max, plan, message }`. Nothing is deleted when a plan ends: existing items and profiles stay, only adding more is blocked. Limits live in `src/config/plans.js`.
 
 ### Movie Routes
 
