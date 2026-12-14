@@ -2,6 +2,12 @@ const { getAuth } = require("../config/firebase");
 const { collections } = require("../config/db");
 const { VERIFICATION_REQUIRED_SINCE } = require("../config/auth");
 
+// Roles: "user", "admin" (manages members) and "superadmin" (the owner: also
+// manages admins, and can't be changed or banned by anyone through the API).
+const ROLE_NAMES = ["user", "admin", "superadmin"];
+const roleOf = (dbUser) => (ROLE_NAMES.includes(dbUser?.role) ? dbUser.role : "user");
+const isAdminRole = (role) => role === "admin" || role === "superadmin";
+
 // Email/password accounts must have verified their email, unless they were
 // created before VERIFICATION_REQUIRED_SINCE. Google and other providers
 // already verify emails themselves.
@@ -50,12 +56,16 @@ async function checkToken(req, res, next, { allowUnverified }) {
 
     const email = decoded.email?.toLowerCase();
     const dbUser = email ? await collections.users.findOne({ email }) : null;
+    // A banned account is also disabled in Firebase; this catches a session it still had
+    if (dbUser?.banned) {
+      return res.status(403).send({ code: "ACCOUNT_BANNED", message: "This account has been suspended" });
+    }
     req.user = {
       uid: decoded.uid,
       email,
       name: decoded.name || dbUser?.name || null,
       picture: decoded.picture || dbUser?.photoURL || null,
-      role: dbUser?.role === "admin" ? "admin" : "user",
+      role: roleOf(dbUser),
     };
     next();
   } catch (error) {
@@ -66,11 +76,11 @@ async function checkToken(req, res, next, { allowUnverified }) {
 
 // Use after verifyToken. Only admins get through.
 function requireAdmin(req, res, next) {
-  if (req.user?.role !== "admin") return res.status(403).send({ message: "Admins only" });
+  if (!isAdminRole(req.user?.role)) return res.status(403).send({ message: "Admins only" });
   next();
 }
 
 const isOwnerOrAdmin = (user, ownerEmail) =>
-  user.role === "admin" || (!!ownerEmail && String(ownerEmail).toLowerCase() === user.email);
+  isAdminRole(user.role) || (!!ownerEmail && String(ownerEmail).toLowerCase() === user.email);
 
-module.exports = { verifyToken, verifyTokenAllowUnverified, requireAdmin, isOwnerOrAdmin };
+module.exports = { verifyToken, verifyTokenAllowUnverified, requireAdmin, isOwnerOrAdmin, roleOf, isAdminRole };

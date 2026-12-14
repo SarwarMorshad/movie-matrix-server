@@ -320,6 +320,25 @@ The portal's settings are created through the API the first time and remembered 
 
 Going over a limit gives `403 { code: "PLAN_LIMIT", limit, max, plan, message }`. Nothing is deleted when a plan ends: existing items and profiles stay, only adding more is blocked. Limits live in `src/config/plans.js`.
 
+### Admin Routes
+
+Admins only (`verifyToken` + `requireAdmin`). Roles live in the `users` record:
+
+| Role | Can |
+| --- | --- |
+| `user` | Use the app |
+| `admin` | Open the admin pages; suspend and restore members |
+| `superadmin` | Everything an admin can, plus make or remove admins and suspend or restore admins |
+
+The super admin is the owner. It is set directly in the database and can't be changed or suspended through the API, so there is always one account in control.
+
+```http
+GET   /admin/users?search=&role=user|admin&plan=free|pro|premium&status=active|banned&page=
+PATCH /admin/users/:uid       # { role?: "user" | "admin", banned?: true | false, reason? }
+```
+
+The list comes from Firebase (everyone who can sign in: provider, email verified, joined, last sign-in) merged with MongoDB (role, plan, ban, movies added, reviews, profiles), newest first, 20 per page, with a `summary` of totals. **Banning** disables the Firebase account and revokes its sessions, so the person can't sign in; any token they still hold gets `403 ACCOUNT_BANNED` from every logged-in route. Unbanning re-enables the account. Nobody can change or ban themselves, a suspended admin loses the role, and only the super admin can change roles.
+
 ### Movie Routes
 
 When adding or editing a movie, the server only keeps these fields and checks them: `title`, `genre` (one of the 15 genres in `src/utils/movieInput.js`), `releaseYear` (1888 to five years from now), `director`, `cast`, `rating` (0–10), `duration` (1–900 minutes), `plotSummary` (10+ characters), `posterUrl` (`http(s)` link), `language`, `country`. Anything else is ignored; bad values get a `400` with a message.
