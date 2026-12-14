@@ -50,6 +50,10 @@ async function checkToken(req, res, next, { allowUnverified }) {
 
     const email = decoded.email?.toLowerCase();
     const dbUser = email ? await collections.users.findOne({ email }) : null;
+    // A banned account is also disabled in Firebase; this catches a session it still had
+    if (dbUser?.banned) {
+      return res.status(403).send({ code: "ACCOUNT_BANNED", message: "This account has been suspended" });
+    }
     req.user = {
       uid: decoded.uid,
       email,
