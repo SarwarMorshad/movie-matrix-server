@@ -16,6 +16,7 @@ const tv = require("../controllers/tv.controller");
 const film = require("../controllers/film.controller");
 const search = require("../controllers/search.controller");
 const profile = require("../controllers/profile.controller");
+const billing = require("../controllers/billing.controller");
 
 const router = express.Router();
 
@@ -80,6 +81,10 @@ router.post("/profiles", verifyToken, profile.createProfile); // { name, avatar,
 router.patch("/profiles/:id", verifyToken, profile.updateProfile); // { name?, avatar?, isKids?, pin?, removePin?, currentPin? }
 router.delete("/profiles/:id", verifyToken, profile.deleteProfile); // { currentPin? } — not the main profile
 router.post("/profiles/:id/unlock", verifyToken, profile.unlockProfile); // { pin }
+
+// ---------- Billing (Stripe Checkout, test mode) ----------
+router.post("/billing/checkout", verifyToken, billing.createCheckout); // { plan: pro | premium, interval: monthly | yearly } -> { url }
+router.get("/billing/checkout/:sessionId", verifyToken, billing.confirmCheckout); // after paying -> { plan, interval }
 
 // ---------- Users ----------
 router.post("/users", verifyTokenAllowUnverified, user.saveUser); // allowed before the email is verified
