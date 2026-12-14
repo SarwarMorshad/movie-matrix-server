@@ -22,6 +22,8 @@ const collections = {
   watchlist: db.collection("watchlist"),
   reviews: db.collection("reviews"),
   profiles: db.collection("profiles"),
+  profileSessions: db.collection("profileSessions"),
+  history: db.collection("history"),
   settings: db.collection("settings"),
 };
 
