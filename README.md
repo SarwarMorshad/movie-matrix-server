@@ -322,14 +322,22 @@ Going over a limit gives `403 { code: "PLAN_LIMIT", limit, max, plan, message }`
 
 ### Admin Routes
 
-Admins only (`verifyToken` + `requireAdmin`; a user is an admin when their `users` record has `role: "admin"`).
+Admins only (`verifyToken` + `requireAdmin`). Roles live in the `users` record:
+
+| Role | Can |
+| --- | --- |
+| `user` | Use the app |
+| `admin` | Open the admin pages; suspend and restore members |
+| `superadmin` | Everything an admin can, plus make or remove admins and suspend or restore admins |
+
+The super admin is the owner. It is set directly in the database and can't be changed or suspended through the API, so there is always one account in control.
 
 ```http
 GET   /admin/users?search=&role=user|admin&plan=free|pro|premium&status=active|banned&page=
 PATCH /admin/users/:uid       # { role?: "user" | "admin", banned?: true | false, reason? }
 ```
 
-The list comes from Firebase (everyone who can sign in: provider, email verified, joined, last sign-in) merged with MongoDB (role, plan, ban, movies added, reviews, profiles), newest first, 20 per page, with a `summary` of totals. **Banning** disables the Firebase account and revokes its sessions, so the person can't sign in; any token they still hold gets `403 ACCOUNT_BANNED` from every logged-in route. Unbanning re-enables the account. Admins can't change or ban themselves, a banned admin loses the role, and the last admin can't be removed.
+The list comes from Firebase (everyone who can sign in: provider, email verified, joined, last sign-in) merged with MongoDB (role, plan, ban, movies added, reviews, profiles), newest first, 20 per page, with a `summary` of totals. **Banning** disables the Firebase account and revokes its sessions, so the person can't sign in; any token they still hold gets `403 ACCOUNT_BANNED` from every logged-in route. Unbanning re-enables the account. Nobody can change or ban themselves, a suspended admin loses the role, and only the super admin can change roles.
 
 ### Movie Routes
 
