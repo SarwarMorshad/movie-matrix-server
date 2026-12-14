@@ -1,5 +1,6 @@
 const { collections } = require("../config/db");
 const { handle } = require("../utils/http");
+const { billingSummary } = require("../services/billing");
 
 const { users } = collections;
 
@@ -52,11 +53,9 @@ const saveUser = handle("Error saving user", async (req, res) => {
 // The logged-in user's own record, including their role and plan
 const getMe = handle("Error fetching user", async (req, res) => {
   const user = await users.findOne({ email: req.user.email });
-  res.send({
-    ...(user || { email: req.user.email, name: req.user.name }),
-    plan: user?.plan || "free",
-    role: req.user.role,
-  });
+  // Billing is summarised (plan, limits, renew / end dates) — Stripe ids stay on the server
+  const { billing, uid, ...rest } = user || { email: req.user.email, name: req.user.name };
+  res.send({ ...rest, ...billingSummary(user), role: req.user.role });
 });
 
 // Update the logged-in user's name and/or photo (only the fields sent)

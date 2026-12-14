@@ -22,6 +22,7 @@ const collections = {
   watchlist: db.collection("watchlist"),
   reviews: db.collection("reviews"),
   profiles: db.collection("profiles"),
+  settings: db.collection("settings"),
 };
 
 module.exports = { client, db, collections };

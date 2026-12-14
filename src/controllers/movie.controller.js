@@ -2,6 +2,7 @@ const { collections } = require("../config/db");
 const { handle, toObjectId, escapeRegex } = require("../utils/http");
 const { isOwnerOrAdmin } = require("../middleware/auth");
 const { cleanMovieInput } = require("../utils/movieInput");
+const { planOf, limitReached } = require("../utils/planLimits");
 const { KIDS_MEMBER_GENRES, isKidsRequest } = require("../config/kids");
 
 const { movies, reviews } = collections;
@@ -117,6 +118,10 @@ const getMyMovies = handle("Error fetching user movies", async (req, res) => {
 
 // The owner is always the logged-in user; only known, checked fields are stored
 const createMovie = handle("Error adding movie", async (req, res) => {
+  const { plan, limits } = await planOf(req.user.email);
+  if (limits.movies !== Infinity && (await movies.countDocuments({ addedBy: req.user.email })) >= limits.movies) {
+    return limitReached(res, { plan, limit: "movies", max: limits.movies, what: `up to ${limits.movies} movies you can add` });
+  }
   const { movie, error } = cleanMovieInput(req.body);
   if (error) return res.status(400).send({ message: error });
   res.status(201).send(await movies.insertOne({ ...movie, addedBy: req.user.email, createdAt: new Date() }));
