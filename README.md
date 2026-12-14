@@ -278,7 +278,7 @@ POST /billing/checkout             # { plan: "pro" | "premium", interval: "month
 GET  /billing/checkout/:sessionId  # after paying: checks the session with Stripe, then -> { plan, interval }
 ```
 
-Both need a logged-in user. Prices come from `src/config/plans.js` (never from the client). Stripe returns people to `<client>/plans/success?session_id=…`, where the client calls the second route; the server only changes the plan if Stripe says that session is complete and paid, and belongs to the caller. The user gets `plan` and `billing: { interval, customerId, subscriptionId, since }`. Renewals, cancelling and plan limits come in Phase 19 (Stripe webhook).
+Both need a logged-in user. Prices come from `src/config/plans.js` (never from the client). Stripe returns people to `<client>/plans/success?session_id=…`, where the client calls the second route; the server only changes the plan if Stripe says that session is complete and paid, and belongs to the caller. The user gets `plan` and `billing: { interval, customerId, subscriptionId, since }`. Moving from one paid plan to another cancels the old Stripe subscription, so nobody pays for two. Renewals, cancelling and plan limits come in Phase 19 (Stripe webhook).
 
 ### Movie Routes
 

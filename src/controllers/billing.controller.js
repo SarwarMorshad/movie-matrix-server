@@ -78,7 +78,18 @@ const confirmCheckout = handle("Error confirming checkout", async (req, res) => 
   const { plan, interval } = session.metadata || {};
   if (!PAID_PLANS[plan]) return res.status(400).send({ message: "Unknown plan on this checkout" });
 
-  // Same session twice (e.g. a page refresh) just sets the same values again
+  // Moving between paid plans (e.g. Pro -> Premium): end the old subscription, so the
+  // member isn't billed for both. Same session twice (a page refresh) changes nothing.
+  const account = await users.findOne({ email: req.user.email });
+  const oldSubscription = account?.billing?.subscriptionId;
+  if (oldSubscription && oldSubscription !== session.subscription) {
+    try {
+      await stripe.subscriptions.cancel(oldSubscription);
+    } catch (error) {
+      if (error?.code !== "resource_missing") console.error("Couldn't cancel the old subscription:", error.message);
+    }
+  }
+
   await users.updateOne(
     { email: req.user.email },
     {
