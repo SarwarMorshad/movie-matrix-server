@@ -1,5 +1,15 @@
 const { collections } = require("../config/db");
 const { handle, toObjectId } = require("../utils/http");
+const { planOf, limitReached } = require("../utils/planLimits");
+
+// Free plans have a cap on My List (counted over the whole account)
+async function listIsFull(req, res) {
+  const { plan, limits } = await planOf(req.user.email);
+  if (limits.myList === Infinity) return false;
+  if ((await watchlist.countDocuments({ email: req.user.email })) < limits.myList) return false;
+  limitReached(res, { plan, limit: "myList", max: limits.myList, what: `up to ${limits.myList} titles in My List` });
+  return true;
+}
 const { TmdbError } = require("../services/tmdb");
 const { fetchSeriesCard } = require("./tv.controller");
 const { fetchFilmCard } = require("./film.controller");
@@ -56,6 +66,7 @@ const addToWatchlist = handle("Error adding to watchlist", async (req, res) => {
 
   const key = { movieId: movieId.toString() };
   if (await watchlist.findOne({ ...scope(req), ...key })) return res.status(409).send({ message: "Movie already in watchlist" });
+  if (await listIsFull(req, res)) return;
 
   const result = await watchlist.insertOne({ email: req.user.email, profileId: req.profile.id, ...key, addedAt: new Date() });
   res.status(201).send({ message: "Added to watchlist", result });
@@ -76,6 +87,7 @@ const addTmdbTitle = (mediaType, idField, fetchCard, label) =>
 
     const key = { mediaType, tmdbId };
     if (await watchlist.findOne({ ...scope(req), ...key })) return res.status(409).send({ message: `${label} already in My List` });
+    if (await listIsFull(req, res)) return;
 
     let card;
     try {
