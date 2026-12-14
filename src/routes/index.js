@@ -5,7 +5,7 @@
 //          owner checks for movies/reviews happen inside the controllers
 
 const express = require("express");
-const { verifyToken, verifyTokenAllowUnverified } = require("../middleware/auth");
+const { verifyToken, verifyTokenAllowUnverified, requireAdmin } = require("../middleware/auth");
 const { withProfile } = require("../middleware/profile");
 
 const stats = require("../controllers/stats.controller");
@@ -19,6 +19,7 @@ const search = require("../controllers/search.controller");
 const profile = require("../controllers/profile.controller");
 const history = require("../controllers/history.controller");
 const billing = require("../controllers/billing.controller");
+const admin = require("../controllers/admin.controller");
 
 const router = express.Router();
 
@@ -95,6 +96,10 @@ router.post("/billing/checkout", verifyToken, billing.createCheckout); // { plan
 router.get("/billing/checkout/:sessionId", verifyToken, billing.confirmCheckout); // after paying -> { plan, interval }
 router.post("/billing/portal", verifyToken, billing.openPortal); // -> { url } of Stripe's Customer Portal
 router.post("/billing/sync", verifyToken, billing.syncBilling); // after the portal -> { plan, limits, billing }
+
+// ---------- Admin (admins only) ----------
+router.get("/admin/users", verifyToken, requireAdmin, admin.listUsers); // ?search=&role=&plan=&status=active|banned&page=
+router.patch("/admin/users/:uid", verifyToken, requireAdmin, admin.updateUser); // { role?, banned?, reason? }
 
 // ---------- Users ----------
 router.post("/users", verifyTokenAllowUnverified, user.saveUser); // allowed before the email is verified
