@@ -1,14 +1,20 @@
 const { collections } = require("../config/db");
 const { getAuth } = require("../config/firebase");
 const { handle } = require("../utils/http");
+const { roleOf, isAdminRole } = require("../middleware/auth");
 
 const { users, movies, reviews, profiles } = collections;
 
 // Admin: everyone with an account, their plan, role and activity, plus roles and bans.
 // All routes run after verifyToken + requireAdmin.
+//
+// Who can do what:
+//   admin      -> suspend / restore members
+//   superadmin -> also make or remove admins, and suspend / restore admins
+//   nobody     -> changes or suspends the super admin, or themselves
 
 const PAGE_SIZE = 20;
-const ROLES = ["user", "admin"];
+const ROLES = ["user", "admin"]; // roles that can be given out here (never superadmin)
 
 // Every Firebase account (the source of truth for who can sign in), 1000 at a time
 async function allFirebaseUsers(auth) {
@@ -41,7 +47,7 @@ const toRow = (record, dbUser, counts) => {
     emailVerified: record.emailVerified,
     createdAt: record.metadata.creationTime ? new Date(record.metadata.creationTime) : null,
     lastSignIn: record.metadata.lastSignInTime ? new Date(record.metadata.lastSignInTime) : null,
-    role: dbUser?.role === "admin" ? "admin" : "user",
+    role: roleOf(dbUser),
     plan: dbUser?.plan || "free",
     banned: Boolean(dbUser?.banned),
     bannedAt: dbUser?.banned?.at || null,
@@ -80,14 +86,15 @@ const listUsers = handle("Error listing users", async (req, res) => {
   let rows = records.map((r) => toRow(r, byEmail[r.email?.toLowerCase()], counts));
   const summary = {
     total: rows.length,
-    admins: rows.filter((r) => r.role === "admin").length,
+    admins: rows.filter((r) => isAdminRole(r.role)).length,
     banned: rows.filter((r) => r.banned).length,
     paid: rows.filter((r) => r.plan !== "free").length,
   };
 
   const search = String(req.query.search || "").trim().toLowerCase().slice(0, 100);
   if (search) rows = rows.filter((r) => r.email?.includes(search) || r.name?.toLowerCase().includes(search));
-  if (ROLES.includes(req.query.role)) rows = rows.filter((r) => r.role === req.query.role);
+  if (req.query.role === "admin") rows = rows.filter((r) => isAdminRole(r.role));
+  if (req.query.role === "user") rows = rows.filter((r) => r.role === "user");
   if (["free", "pro", "premium"].includes(req.query.plan)) rows = rows.filter((r) => r.plan === req.query.plan);
   if (req.query.status === "banned") rows = rows.filter((r) => r.banned);
   if (req.query.status === "active") rows = rows.filter((r) => !r.banned);
@@ -125,10 +132,18 @@ const updateUser = handle("Error updating user", async (req, res) => {
   if (!email) return res.status(400).send({ message: "This account has no email" });
 
   const current = await users.findOne({ email });
-  const wasAdmin = current?.role === "admin";
-  if ((role === "user" || banned === true) && wasAdmin && (await users.countDocuments({ role: "admin" })) <= 1) {
-    return res.status(400).send({ message: "There must always be at least one admin" });
+  const targetRole = roleOf(current);
+  const iAmSuper = req.user.role === "superadmin";
+  if (targetRole === "superadmin") {
+    return res.status(403).send({ message: "The super admin can't be changed or suspended" });
   }
+  if (role !== undefined && role !== targetRole && !iAmSuper) {
+    return res.status(403).send({ message: "Only the super admin can change roles" });
+  }
+  if (banned !== undefined && targetRole === "admin" && !iAmSuper) {
+    return res.status(403).send({ message: "Only the super admin can suspend or restore an admin" });
+  }
+  const wasAdmin = targetRole === "admin";
 
   const set = { updatedAt: new Date() };
   const unset = {};
