@@ -162,9 +162,16 @@ FIREBASE_SERVICE_ACCOUNT_PATH=../serviceAccountKey.json
 TMDB_ACCESS_TOKEN=your-tmdb-api-read-access-token   # preferred
 TMDB_API_KEY=your-tmdb-v3-api-key
 
+# Stripe (paid plans). Use a TEST-mode secret key. Without it the /billing routes return 503.
+STRIPE_SECRET_KEY=sk_test_...
+# Client addresses Stripe may send people back to after checkout (comma-separated, optional)
+CLIENT_URLS=http://localhost:5173,https://moviematrixbyshovon.netlify.app
+
 # Server Configuration
 PORT=3000
 ```
+
+**Getting a Stripe test key:** in the Stripe dashboard, switch on **Test mode**, then **Developers → API keys** and copy the **Secret key** (`sk_test_…`). No products need setting up: checkout prices come from `src/config/plans.js`. Pay with Stripe's test card `4242 4242 4242 4242`, any future date and any CVC.
 
 **Getting a TMDB token:** create a free account at themoviedb.org, then go to **Settings → API**, request an API key (Developer) and copy the **API Read Access Token**. Without it the `/tv/*` and `/films/*` routes return `503`.
 
@@ -263,6 +270,15 @@ While a Kids profile is in use, the client adds `?kids=1` to catalogue requests,
 - **Search** keeps only Animation / Family films and Kids / Family series; **members' movies** (`/movies-top-rated`, `/movies-recent`, `/movies-browse`) only the Animation genre.
 
 `kids=1` is a viewing filter set by the app, not a security boundary.
+
+### Billing Routes (Stripe Checkout, test mode)
+
+```http
+POST /billing/checkout             # { plan: "pro" | "premium", interval: "monthly" | "yearly" } -> { url } of a Stripe payment page
+GET  /billing/checkout/:sessionId  # after paying: checks the session with Stripe, then -> { plan, interval }
+```
+
+Both need a logged-in user. Prices come from `src/config/plans.js` (never from the client). Stripe returns people to `<client>/plans/success?session_id=…`, where the client calls the second route; the server only changes the plan if Stripe says that session is complete and paid, and belongs to the caller. The user gets `plan` and `billing: { interval, customerId, subscriptionId, since }`. Renewals, cancelling and plan limits come in Phase 19 (Stripe webhook).
 
 ### Movie Routes
 
