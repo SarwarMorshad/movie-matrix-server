@@ -1,6 +1,7 @@
 const { collections } = require("../config/db");
 const { handle, toObjectId, escapeRegex } = require("../utils/http");
 const { isPin, hashPin, pinMatches } = require("../utils/pin");
+const { planOf, limitReached } = require("../utils/planLimits");
 const { MAX_PROFILES, MAX_PROFILE_NAME, AVATARS, MAX_PIN_ATTEMPTS, PIN_LOCK_MINUTES } = require("../config/profiles");
 
 const { profiles, users } = collections;
@@ -105,6 +106,13 @@ const createProfile = handle("Error creating profile", async (req, res) => {
   if ((await profiles.countDocuments({ uid })) >= MAX_PROFILES) {
     return res.status(409).send({ code: "PROFILE_LIMIT", message: `You can have up to ${MAX_PROFILES} profiles` });
   }
+  const { plan, limits } = await planOf(req.user.email);
+  if ((await profiles.countDocuments({ uid })) >= limits.profiles) {
+    return limitReached(res, { plan, limit: "profiles", max: limits.profiles, what: limits.profiles === 1 ? "1 profile" : `up to ${limits.profiles} profiles` });
+  }
+  if (req.body.isKids === true && !limits.kids) {
+    return limitReached(res, { plan, limit: "kids", max: 0, what: "no Kids profiles" });
+  }
   const name = cleanName(req.body.name);
   if (name.error) return res.status(400).send({ message: name.error });
   const avatar = cleanAvatar(req.body.avatar);
@@ -136,6 +144,10 @@ const updateProfile = handle("Error updating profile", async (req, res) => {
   if (isKids !== undefined) {
     if (typeof isKids !== "boolean") return res.status(400).send({ message: "isKids must be true or false" });
     if (isKids && profile.isPrimary) return res.status(400).send({ message: "The main profile can't be a Kids profile" });
+    if (isKids && !profile.isKids) {
+      const { plan, limits } = await planOf(req.user.email);
+      if (!limits.kids) return limitReached(res, { plan, limit: "kids", max: 0, what: "no Kids profiles" });
+    }
     changes.isKids = isKids;
   }
 
