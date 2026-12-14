@@ -251,7 +251,22 @@ POST   /profiles/:id/unlock     # { pin } -> { unlocked: true }
 
 A profile is `{ id, name, avatar, isPrimary, isKids, hasPin, createdAt }`. `isKids: true` makes it a Kids profile (not allowed for the main profile). Names are 1–20 characters and unique per account (ignoring case). `avatar` is one of `avatar-1` … `avatar-12` (drawn by the client).
 
-**PIN lock:** a PIN is 4 digits, stored as a salted scrypt hash and never returned. Changing or removing the PIN, or deleting a locked profile, needs `currentPin`. A wrong PIN gives `403 WRONG_PIN`; after 5 wrong tries the profile is locked for 5 minutes (`429 PIN_LOCKED`). For now the PIN guards opening a profile in the app; once lists become per-profile (Phase 17) the server will check it for those too.
+**PIN lock:** a PIN is 4 digits, stored as a salted scrypt hash and never returned. Changing or removing the PIN, or deleting a locked profile, needs `currentPin`. A wrong PIN gives `403 WRONG_PIN`; after 5 wrong tries the profile is locked for 5 minutes (`429 PIN_LOCKED`). The right PIN on `POST /profiles/:id/unlock` returns a `token` (valid 30 days; only its hash is stored). Changing or removing a PIN signs every device out of that profile.
+
+**Which profile is in use:** per-profile routes (My List and viewing history) read the `X-Profile-Id` header (missing = the main profile, for older clients) and check it belongs to the account. A PIN-locked profile also needs its token in `X-Profile-Token`, or the server answers `403 PROFILE_LOCKED`. Items saved to My List before profiles existed belong to the main profile.
+
+### Viewing history ("Continue watching")
+
+Per profile, newest first, up to 40 titles:
+
+```http
+GET    /history/me?limit=        # { items: [{ type, viewedAt, ...card }] }
+POST   /history                  # { type: "film" | "series" | "movie", id } — opening a title again moves it to the front
+DELETE /history/me/:type/:id     # take one title out
+DELETE /history/me               # clear this profile's history
+```
+
+Cards are looked up on the server (TMDB or the members' movies), never taken from the client.
 
 ### Kids profiles
 
