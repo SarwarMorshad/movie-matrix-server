@@ -3,7 +3,9 @@ const { handle, toObjectId, escapeRegex } = require("../utils/http");
 const { isPin, hashPin, pinMatches } = require("../utils/pin");
 const { MAX_PROFILES, MAX_PROFILE_NAME, AVATARS, MAX_PIN_ATTEMPTS, PIN_LOCK_MINUTES } = require("../config/profiles");
 
-const { profiles, users } = collections;
+const { getOrCreatePrimary, createSession, endSessions } = require("../services/profiles");
+
+const { profiles, watchlist, history } = collections;
 
 // Viewer profiles ("Who's watching?"): up to MAX_PROFILES per account, each with a
 // name, an avatar and an optional 4-digit PIN. The first (primary) profile is made
@@ -83,17 +85,7 @@ const listProfiles = handle("Error fetching profiles", async (req, res) => {
   const { uid } = req.user;
   let list = await profiles.find({ uid }).sort({ createdAt: 1 }).toArray();
   if (!list.length) {
-    const account = await users.findOne({ email: req.user.email });
-    const fromAccount = (account?.name || req.user.name || req.user.email?.split("@")[0] || "Me").trim();
-    const primary = {
-      name: fromAccount.split(" ")[0].slice(0, MAX_PROFILE_NAME) || "Me",
-      avatar: AVATARS[0],
-      pinHash: null,
-      createdAt: new Date(),
-    };
-    // upsert (uid and isPrimary come from the filter), so two tabs loading at once
-    // can't create two primaries
-    await profiles.updateOne({ uid, isPrimary: true }, { $setOnInsert: primary }, { upsert: true });
+    await getOrCreatePrimary(req.user);
     list = await profiles.find({ uid }).sort({ createdAt: 1 }).toArray();
   }
   res.send(list.map(toProfile));
@@ -163,7 +155,14 @@ const updateProfile = handle("Error updating profile", async (req, res) => {
   if (!Object.keys(changes).length) return res.status(400).send({ message: "Nothing to change" });
 
   await profiles.updateOne({ _id: profile._id }, { $set: { ...changes, updatedAt: new Date() } });
-  res.send(toProfile({ ...profile, ...changes }));
+  // A new or removed PIN signs every device out of the profile; with a new PIN this
+  // device (which just proved the old one) gets a fresh token so it stays unlocked
+  let token;
+  if ("pinHash" in changes) {
+    await endSessions(profile._id);
+    if (changes.pinHash) token = await createSession(profile);
+  }
+  res.send({ ...toProfile({ ...profile, ...changes }), ...(token ? { token } : {}) });
 });
 
 // DELETE /profiles/:id { currentPin? } — not the primary profile
@@ -173,15 +172,22 @@ const deleteProfile = handle("Error deleting profile", async (req, res) => {
   if (profile.isPrimary) return res.status(400).send({ message: "The main profile can't be deleted" });
   if (!(await checkPin(profile, req.body?.currentPin, res))) return;
   await profiles.deleteOne({ _id: profile._id });
+  // Its list, history and unlocked devices go with it
+  await Promise.all([
+    watchlist.deleteMany({ profileId: profile._id }),
+    history.deleteMany({ profileId: profile._id }),
+    endSessions(profile._id),
+  ]);
   res.send({ deleted: true });
 });
 
-// POST /profiles/:id/unlock { pin } -> { unlocked: true }
+// POST /profiles/:id/unlock { pin } -> { unlocked: true, token? }
+// For a PIN-locked profile, `token` goes in the X-Profile-Token header from then on.
 const unlockProfile = handle("Error unlocking profile", async (req, res) => {
   const profile = await loadOwnProfile(req, res);
   if (!profile) return;
   if (!(await checkPin(profile, req.body?.pin, res))) return;
-  res.send({ unlocked: true });
+  res.send({ unlocked: true, ...(profile.pinHash ? { token: await createSession(profile) } : {}) });
 });
 
 module.exports = { listProfiles, createProfile, updateProfile, deleteProfile, unlockProfile };
