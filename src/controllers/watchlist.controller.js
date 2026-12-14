@@ -6,14 +6,23 @@ const { fetchFilmCard } = require("./film.controller");
 
 const { watchlist, movies } = collections;
 
-// Watchlist ("My List") documents:
-//   movie:  { email, movieId, addedAt }                                   (movieId = our MongoDB id)
-//   series: { email, mediaType: "series", tmdbId, series: {card}, addedAt } (card saved from TMDB)
-//   film:   { email, mediaType: "film", tmdbId, film: {card}, addedAt }     (a movie from TMDB)
+// Watchlist ("My List") documents, one list per viewer profile:
+//   movie:  { email, profileId, movieId, addedAt }                                   (movieId = our MongoDB id)
+//   series: { email, profileId, mediaType: "series", tmdbId, series: {card}, addedAt } (card saved from TMDB)
+//   film:   { email, profileId, mediaType: "film", tmdbId, film: {card}, addedAt }     (a movie from TMDB)
+// Routes run after withProfile, which sets req.profile.
+
+// The profile's own items. The main profile also owns items saved before profiles existed.
+const scope = (req) => ({
+  email: req.user.email,
+  ...(req.profile.isPrimary
+    ? { $or: [{ profileId: req.profile.id }, { profileId: { $exists: false } }] }
+    : { profileId: req.profile.id }),
+});
 
 // A user's saved movies, as full movie documents (used by older clients and the movie page)
 const getWatchlist = handle("Error fetching watchlist", async (req, res) => {
-  const items = await watchlist.find({ email: req.user.email, movieId: { $exists: true } }).toArray();
+  const items = await watchlist.find({ ...scope(req), movieId: { $exists: true } }).toArray();
   if (items.length === 0) return res.send([]);
 
   const ids = items.map((item) => toObjectId(item.movieId)).filter(Boolean);
@@ -22,7 +31,7 @@ const getWatchlist = handle("Error fetching watchlist", async (req, res) => {
 
 // Everything on My List, newest first: { items: [{ type: "movie" | "series" | "film", addedAt, ...card }] }
 const getMyList = handle("Error fetching My List", async (req, res) => {
-  const items = await watchlist.find({ email: req.user.email }).sort({ addedAt: -1 }).toArray();
+  const items = await watchlist.find(scope(req)).sort({ addedAt: -1 }).toArray();
 
   const movieIds = items.filter((i) => i.movieId).map((i) => toObjectId(i.movieId)).filter(Boolean);
   const movieDocs = await movies.find({ _id: { $in: movieIds } }).toArray();
@@ -45,15 +54,15 @@ const addToWatchlist = handle("Error adding to watchlist", async (req, res) => {
   const { movieId } = req.body;
   if (!movieId) return res.status(400).send({ message: "movieId is required" });
 
-  const key = { email: req.user.email, movieId: movieId.toString() };
-  if (await watchlist.findOne(key)) return res.status(409).send({ message: "Movie already in watchlist" });
+  const key = { movieId: movieId.toString() };
+  if (await watchlist.findOne({ ...scope(req), ...key })) return res.status(409).send({ message: "Movie already in watchlist" });
 
-  const result = await watchlist.insertOne({ ...key, addedAt: new Date() });
+  const result = await watchlist.insertOne({ email: req.user.email, profileId: req.profile.id, ...key, addedAt: new Date() });
   res.status(201).send({ message: "Added to watchlist", result });
 });
 
 const removeFromWatchlist = handle("Error removing from watchlist", async (req, res) => {
-  const result = await watchlist.deleteOne({ email: req.user.email, movieId: req.params.movieId.toString() });
+  const result = await watchlist.deleteOne({ ...scope(req), movieId: req.params.movieId.toString() });
   if (result.deletedCount === 0) return res.status(404).send({ message: "Movie not found in watchlist" });
   res.send({ message: "Removed from watchlist", result });
 });
@@ -65,8 +74,8 @@ const addTmdbTitle = (mediaType, idField, fetchCard, label) =>
     const tmdbId = Number(req.body[idField]);
     if (!Number.isInteger(tmdbId) || tmdbId <= 0) return res.status(400).send({ message: `${idField} is required` });
 
-    const key = { email: req.user.email, mediaType, tmdbId };
-    if (await watchlist.findOne(key)) return res.status(409).send({ message: `${label} already in My List` });
+    const key = { mediaType, tmdbId };
+    if (await watchlist.findOne({ ...scope(req), ...key })) return res.status(409).send({ message: `${label} already in My List` });
 
     let card;
     try {
@@ -76,14 +85,14 @@ const addTmdbTitle = (mediaType, idField, fetchCard, label) =>
       throw error;
     }
 
-    const result = await watchlist.insertOne({ ...key, [mediaType]: card, addedAt: new Date() });
+    const result = await watchlist.insertOne({ email: req.user.email, profileId: req.profile.id, ...key, [mediaType]: card, addedAt: new Date() });
     res.status(201).send({ message: "Added to My List", result });
   });
 
 const removeTmdbTitle = (mediaType, param, label) =>
   handle(`Error removing ${label} from My List`, async (req, res) => {
     const tmdbId = Number(req.params[param]);
-    const result = await watchlist.deleteOne({ email: req.user.email, mediaType, tmdbId });
+    const result = await watchlist.deleteOne({ ...scope(req), mediaType, tmdbId });
     if (result.deletedCount === 0) return res.status(404).send({ message: `${label} not found in My List` });
     res.send({ message: "Removed from My List", result });
   });
@@ -94,7 +103,7 @@ const addFilmToList = addTmdbTitle("film", "filmId", fetchFilmCard, "Film");
 const removeFilmFromList = removeTmdbTitle("film", "filmId", "Film");
 
 const getWatchlistCount = handle("Error fetching watchlist count", async (req, res) => {
-  res.send({ watchlistCount: await watchlist.countDocuments({ email: req.user.email }) });
+  res.send({ watchlistCount: await watchlist.countDocuments(scope(req)) });
 });
 
 module.exports = {

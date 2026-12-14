@@ -6,6 +6,7 @@
 
 const express = require("express");
 const { verifyToken, verifyTokenAllowUnverified } = require("../middleware/auth");
+const { withProfile } = require("../middleware/profile");
 
 const stats = require("../controllers/stats.controller");
 const movie = require("../controllers/movie.controller");
@@ -16,6 +17,7 @@ const tv = require("../controllers/tv.controller");
 const film = require("../controllers/film.controller");
 const search = require("../controllers/search.controller");
 const profile = require("../controllers/profile.controller");
+const history = require("../controllers/history.controller");
 
 const router = express.Router();
 
@@ -46,16 +48,16 @@ router.post("/reviews", verifyToken, review.createReview);
 router.put("/reviews/:id", verifyToken, review.updateReview); // owner or admin
 router.delete("/reviews/:id", verifyToken, review.deleteReview); // owner or admin
 
-// ---------- Watchlist / My List (always the logged-in user's own list) ----------
-router.get("/watchlist/me", verifyToken, watchlist.getWatchlist); // saved movies only
-router.get("/watchlist/me/all", verifyToken, watchlist.getMyList); // movies + series, newest first
-router.post("/watchlist", verifyToken, watchlist.addToWatchlist); // { movieId }
-router.delete("/watchlist/me/:movieId", verifyToken, watchlist.removeFromWatchlist);
-router.post("/watchlist/series", verifyToken, watchlist.addSeriesToList); // { seriesId } (TMDB id)
-router.delete("/watchlist/me/series/:seriesId", verifyToken, watchlist.removeSeriesFromList);
-router.post("/watchlist/films", verifyToken, watchlist.addFilmToList); // { filmId } (TMDB id)
-router.delete("/watchlist/me/films/:filmId", verifyToken, watchlist.removeFilmFromList);
-router.get("/stats/watchlist-count/me", verifyToken, watchlist.getWatchlistCount);
+// ---------- Watchlist / My List (the profile in use: X-Profile-Id, + X-Profile-Token if PIN-locked) ----------
+router.get("/watchlist/me", verifyToken, withProfile, watchlist.getWatchlist); // saved movies only
+router.get("/watchlist/me/all", verifyToken, withProfile, watchlist.getMyList); // movies + series, newest first
+router.post("/watchlist", verifyToken, withProfile, watchlist.addToWatchlist); // { movieId }
+router.delete("/watchlist/me/:movieId", verifyToken, withProfile, watchlist.removeFromWatchlist);
+router.post("/watchlist/series", verifyToken, withProfile, watchlist.addSeriesToList); // { seriesId } (TMDB id)
+router.delete("/watchlist/me/series/:seriesId", verifyToken, withProfile, watchlist.removeSeriesFromList);
+router.post("/watchlist/films", verifyToken, withProfile, watchlist.addFilmToList); // { filmId } (TMDB id)
+router.delete("/watchlist/me/films/:filmId", verifyToken, withProfile, watchlist.removeFilmFromList);
+router.get("/stats/watchlist-count/me", verifyToken, withProfile, watchlist.getWatchlistCount);
 
 // ---------- TV series (from TMDB, cached in MongoDB) ----------
 router.get("/tv/lists/:list", tv.getList); // trending | popular | top_rated | airing_today | on_the_air; ?page
@@ -79,7 +81,13 @@ router.get("/profiles", verifyToken, profile.listProfiles); // creates the main 
 router.post("/profiles", verifyToken, profile.createProfile); // { name, avatar, pin?, isKids? } — up to 5
 router.patch("/profiles/:id", verifyToken, profile.updateProfile); // { name?, avatar?, isKids?, pin?, removePin?, currentPin? }
 router.delete("/profiles/:id", verifyToken, profile.deleteProfile); // { currentPin? } — not the main profile
-router.post("/profiles/:id/unlock", verifyToken, profile.unlockProfile); // { pin }
+router.post("/profiles/:id/unlock", verifyToken, profile.unlockProfile); // { pin } -> { unlocked, token? }
+
+// ---------- Viewing history ("Continue watching"), per profile ----------
+router.get("/history/me", verifyToken, withProfile, history.getHistory); // ?limit=  newest first
+router.post("/history", verifyToken, withProfile, history.recordView); // { type: film | series | movie, id }
+router.delete("/history/me", verifyToken, withProfile, history.clearHistory);
+router.delete("/history/me/:type/:id", verifyToken, withProfile, history.removeView);
 
 // ---------- Users ----------
 router.post("/users", verifyTokenAllowUnverified, user.saveUser); // allowed before the email is verified
