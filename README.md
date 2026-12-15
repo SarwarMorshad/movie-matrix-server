@@ -339,6 +339,19 @@ PATCH /admin/users/:uid       # { role?: "user" | "admin", banned?: true | false
 
 The list comes from Firebase (everyone who can sign in: provider, email verified, joined, last sign-in) merged with MongoDB (role, plan, ban, movies added, reviews, profiles), newest first, 20 per page, with a `summary` of totals. **Banning** disables the Firebase account and revokes its sessions, so the person can't sign in; any token they still hold gets `403 ACCOUNT_BANNED` from every logged-in route. Unbanning re-enables the account. Nobody can change or ban themselves, a suspended admin loses the role, and only the super admin can change roles.
 
+#### Content, reviews and the hero
+
+```http
+GET   /admin/reviews?search=&status=visible|hidden&page=
+PATCH /admin/reviews/:id      # { hidden: true | false }
+GET   /admin/movies?search=&sort=newest|oldest|title|rating|reviews&page=
+GET   /admin/hero
+PUT   /admin/hero             # { items: [{ type: "film" | "series", id }] }, up to 6, in order
+GET   /hero                   # public: the picked titles as cards; [] means "use trending"
+```
+
+Reviews appear as soon as they're written. An admin can **hide** one: it stays in the database but disappears from the movie page and no longer counts toward the community rating. Deleting a review or a movie uses the normal `DELETE` routes, which allow admins. **Hero picks** are up to 6 TMDB films or series (each needs a wide picture), stored in `settings`; with none saved, and always for Kids profiles, the home page hero shows this week's trending titles.
+
 ### Movie Routes
 
 When adding or editing a movie, the server only keeps these fields and checks them: `title`, `genre` (one of the 15 genres in `src/utils/movieInput.js`), `releaseYear` (1888 to five years from now), `director`, `cast`, `rating` (0–10), `duration` (1–900 minutes), `plotSummary` (10+ characters), `posterUrl` (`http(s)` link), `language`, `country`. Anything else is ignored; bad values get a `400` with a message.

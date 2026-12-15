@@ -20,6 +20,7 @@ const profile = require("../controllers/profile.controller");
 const history = require("../controllers/history.controller");
 const billing = require("../controllers/billing.controller");
 const admin = require("../controllers/admin.controller");
+const adminContent = require("../controllers/adminContent.controller");
 
 const router = express.Router();
 
@@ -75,6 +76,9 @@ router.get("/films/genres", film.getGenres);
 router.get("/films/discover", film.discover); // ?genre=<id>&sort=popular|rating|newest&page
 router.get("/films/:id", film.getFilm);
 
+// ---------- Home hero ----------
+router.get("/hero", adminContent.getHero); // admin-picked titles, [] = use trending (always [] for ?kids=1)
+
 // ---------- Search (films + series from TMDB, and members' movies) ----------
 router.get("/search", search.search); // ?q=&type=all|film|series&page
 
@@ -100,6 +104,11 @@ router.post("/billing/sync", verifyToken, billing.syncBilling); // after the por
 // ---------- Admin (admins only) ----------
 router.get("/admin/users", verifyToken, requireAdmin, admin.listUsers); // ?search=&role=&plan=&status=active|banned&page=
 router.patch("/admin/users/:uid", verifyToken, requireAdmin, admin.updateUser); // { role?, banned?, reason? }
+router.get("/admin/reviews", verifyToken, requireAdmin, adminContent.listReviews); // ?search=&status=visible|hidden&page=
+router.patch("/admin/reviews/:id", verifyToken, requireAdmin, adminContent.setReviewHidden); // { hidden }
+router.get("/admin/movies", verifyToken, requireAdmin, adminContent.listMovies); // ?search=&sort=newest|oldest|title|rating|reviews&page=
+router.get("/admin/hero", verifyToken, requireAdmin, adminContent.getHeroPicks);
+router.put("/admin/hero", verifyToken, requireAdmin, adminContent.saveHeroPicks); // { items: [{ type: film | series, id }] }, up to 6
 
 // ---------- Users ----------
 router.post("/users", verifyTokenAllowUnverified, user.saveUser); // allowed before the email is verified
