@@ -142,7 +142,7 @@ const listMovies = handle("Error listing movies", async (req, res) => {
       title: m.title,
       posterUrl: m.posterUrl || null,
       releaseYear: m.releaseYear || null,
-      genre: m.genre || [],
+      genre: Array.isArray(m.genre) ? m.genre : m.genre ? String(m.genre).split(/\s*,\s*/) : [], // older movies store text
       director: m.director || null,
       rating: m.rating ?? null,
       communityRating: m.communityRating ?? null,
@@ -181,8 +181,8 @@ const heroCards = async () => {
 // GET /hero -> { items: [card] } (public; empty means "use trending")
 // Kids profiles always get the automatic, kid-safe hero.
 const getHero = handle("Error fetching hero", async (req, res) => {
+  res.set("Cache-Control", "no-cache"); // changes the moment an admin saves
   if (isKidsRequest(req)) return res.send({ items: [] });
-  res.set("Cache-Control", "public, max-age=60");
   res.send({ items: (await heroCards()).items });
 });
 
