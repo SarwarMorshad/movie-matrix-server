@@ -277,6 +277,14 @@ DELETE /history/me               # clear this profile's history
 
 Cards are looked up on the server (TMDB or the members' movies), never taken from the client.
 
+### Recommendations ("Because you watched …")
+
+```http
+GET    /recommendations/me       # { rows: [{ because: { type, id, title }, items: [card] }] }
+```
+
+Up to 3 rows for the profile in use, based on the titles it opened last, using TMDB's suggestions for each. Titles it already opened are left out, and none appears in two rows. Members' movies are matched to TMDB by exact title and year. In a Kids profile every title is checked against its US age rating, and unrated ones are left out.
+
 ### Kids profiles
 
 While a Kids profile is in use, the client adds `?kids=1` to catalogue requests, and the server only returns titles **up to PG** (rules in `src/config/kids.js`):
