@@ -21,6 +21,7 @@ const history = require("../controllers/history.controller");
 const billing = require("../controllers/billing.controller");
 const admin = require("../controllers/admin.controller");
 const adminContent = require("../controllers/adminContent.controller");
+const adminStats = require("../controllers/adminStats.controller");
 
 const router = express.Router();
 
@@ -107,6 +108,7 @@ router.patch("/admin/users/:uid", verifyToken, requireAdmin, admin.updateUser); 
 router.get("/admin/reviews", verifyToken, requireAdmin, adminContent.listReviews); // ?search=&status=visible|hidden&page=
 router.patch("/admin/reviews/:id", verifyToken, requireAdmin, adminContent.setReviewHidden); // { hidden }
 router.get("/admin/movies", verifyToken, requireAdmin, adminContent.listMovies); // ?search=&sort=newest|oldest|title|rating|reviews&page=
+router.get("/admin/stats", verifyToken, requireAdmin, adminStats.getStats); // ?days=30|90|365|all
 router.get("/admin/hero", verifyToken, requireAdmin, adminContent.getHeroPicks);
 router.put("/admin/hero", verifyToken, requireAdmin, adminContent.saveHeroPicks); // { items: [{ type: film | series, id }] }, up to 6
 
