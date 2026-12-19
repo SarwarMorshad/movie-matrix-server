@@ -18,6 +18,7 @@ const film = require("../controllers/film.controller");
 const search = require("../controllers/search.controller");
 const profile = require("../controllers/profile.controller");
 const history = require("../controllers/history.controller");
+const recommendation = require("../controllers/recommendation.controller");
 const billing = require("../controllers/billing.controller");
 const admin = require("../controllers/admin.controller");
 const adminContent = require("../controllers/adminContent.controller");
@@ -95,6 +96,7 @@ router.get("/history/me", verifyToken, withProfile, history.getHistory); // ?lim
 router.post("/history", verifyToken, withProfile, history.recordView); // { type: film | series | movie, id }
 router.delete("/history/me", verifyToken, withProfile, history.clearHistory);
 router.delete("/history/me/:type/:id", verifyToken, withProfile, history.removeView);
+router.get("/recommendations/me", verifyToken, withProfile, recommendation.getRecommendations); // "Because you watched …" rows
 
 // ---------- Billing (Stripe Checkout, test mode) ----------
 router.post("/billing/checkout", verifyToken, billing.createCheckout); // { plan: pro | premium, interval: monthly | yearly } -> { url }
