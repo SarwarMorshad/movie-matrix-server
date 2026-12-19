@@ -352,6 +352,14 @@ GET   /hero                   # public: the picked titles as cards; [] means "us
 
 Reviews appear as soon as they're written. An admin can **hide** one: it stays in the database but disappears from the movie page and no longer counts toward the community rating. Deleting a review or a movie uses the normal `DELETE` routes, which allow admins. **Hero picks** are up to 6 TMDB films or series (each needs a wide picture), stored in `settings`; with none saved, and always for Kids profiles, the home page hero shows this week's trending titles.
 
+#### Stats
+
+```http
+GET /admin/stats?days=30|90|365|all
+```
+
+`now` is the current state: accounts, paid accounts, plans, movies, reviews and `monthlyCents` (what active subscriptions bring in per month, yearly ones divided by 12). The rest covers the chosen period: `signups` per day, week or month (UTC, from Firebase), and the titles `saved` to My List and `viewed` most, up to 8 each, counted per profile.
+
 ### Movie Routes
 
 When adding or editing a movie, the server only keeps these fields and checks them: `title`, `genre` (one of the 15 genres in `src/utils/movieInput.js`), `releaseYear` (1888 to five years from now), `director`, `cast`, `rating` (0–10), `duration` (1–900 minutes), `plotSummary` (10+ characters), `posterUrl` (`http(s)` link), `language`, `country`. Anything else is ignored; bad values get a `400` with a message.

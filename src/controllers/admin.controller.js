@@ -172,4 +172,4 @@ const updateUser = handle("Error updating user", async (req, res) => {
   res.send(toRow(await auth.getUser(uid), await users.findOne({ email }), counts));
 });
 
-module.exports = { listUsers, updateUser };
+module.exports = { listUsers, updateUser, allFirebaseUsers };
