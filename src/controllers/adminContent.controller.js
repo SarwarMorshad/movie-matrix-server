@@ -49,7 +49,7 @@ const listReviews = handle("Error listing reviews", async (req, res) => {
   if (search) {
     const rx = new RegExp(escapeRegex(search), "i");
     const movieIds = (await movies.find({ title: rx }, { projection: { _id: 1 } }).toArray()).map((m) => String(m._id));
-    filter.$or = [{ comment: rx }, { userName: rx }, { userEmail: rx }, { movieId: { $in: movieIds } }];
+    filter.$or = [{ comment: rx }, { userName: rx }, { userEmail: rx }, { title: rx }, { movieId: { $in: movieIds } }];
   }
 
   const [{ items, total, page, totalPages }, all, hidden] = await Promise.all([
@@ -66,9 +66,10 @@ const listReviews = handle("Error listing reviews", async (req, res) => {
   res.send({
     reviews: items.map((r) => ({
       _id: r._id,
-      movieId: r.movieId,
-      movieTitle: byId[r.movieId]?.title || null, // null: the movie was deleted
-      moviePoster: byId[r.movieId]?.posterUrl || null,
+      type: r.mediaType || "movie", // film | series (TMDB) | movie (a member's)
+      titleId: r.tmdbId ?? r.movieId,
+      title: r.title || byId[r.movieId]?.title || null, // null: the member's movie was deleted
+      posterUrl: r.posterUrl || byId[r.movieId]?.posterUrl || null,
       rating: r.rating,
       comment: r.comment || "",
       userName: r.userName || null,
