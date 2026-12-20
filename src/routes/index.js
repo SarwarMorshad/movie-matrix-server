@@ -5,7 +5,7 @@
 //          owner checks for movies/reviews happen inside the controllers
 
 const express = require("express");
-const { verifyToken, verifyTokenAllowUnverified, requireRecentSignIn, requireAdmin } = require("../middleware/auth");
+const { verifyToken, verifyTokenAllowUnverified, optionalUser, requireRecentSignIn, requireAdmin } = require("../middleware/auth");
 const { withProfile } = require("../middleware/profile");
 
 const stats = require("../controllers/stats.controller");
@@ -47,9 +47,10 @@ router.put("/movies/:id", verifyToken, movie.updateMovie); // owner or admin
 router.delete("/movies/:id", verifyToken, movie.deleteMovie); // owner or admin
 
 // ---------- Reviews ----------
-router.get("/reviews/:movieId", review.getMovieReviews);
+router.get("/reviews/:movieId", review.getMovieReviews); // a member's movie
+router.get("/reviews/:type/:id", optionalUser, review.getTitleReviews); // type: film | series (TMDB id)
 router.get("/my-reviews", verifyToken, review.getMyReviews);
-router.post("/reviews", verifyToken, review.createReview);
+router.post("/reviews", verifyToken, review.createReview); // { movieId } or { type, tmdbId }, plus { rating, comment? }
 router.put("/reviews/:id", verifyToken, review.updateReview); // owner or admin
 router.delete("/reviews/:id", verifyToken, review.deleteReview); // owner or admin
 
