@@ -547,7 +547,7 @@ GET /reviews/film/:tmdbId
 GET /reviews/series/:tmdbId
 ```
 
-**Response:** `{ reviews: [{ _id, rating, comment, userName, userPhoto, createdAt, updatedAt, mine }], communityRating }`. `communityRating` is the average, or `null` with no reviews. Public; email addresses are left out, and `mine` is true on the caller's own review when they send a token.
+**Response:** `{ reviews: [{ _id, rating, comment, userName, userPhoto, createdAt, updatedAt, mine, hidden }], communityRating }`. `communityRating` is the average, or `null` with no reviews. Public; email addresses are left out, and `mine` is true on the caller's own review when they send a token. A review hidden by an admin is sent only to its author, with `hidden: true`.
 
 ---
 
