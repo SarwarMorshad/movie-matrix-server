@@ -5,7 +5,7 @@ const { KIDS_MOVIE_RATINGS, KIDS_MOVIE_GENRES, isKidsRequest } = require("../con
 // Movies from TMDB ("films", to keep them apart from the members' movies in
 // MongoDB), reshaped into the simple objects the client uses.
 
-const LISTS = ["trending", "popular", "top_rated", "now_playing", "upcoming"];
+const LISTS = ["trending", "trending_today", "popular", "top_rated", "now_playing", "upcoming"];
 const SORTS = { popular: "popularity.desc", rating: "vote_average.desc", newest: "primary_release_date.desc" };
 
 const dateIn = (days) => new Date(Date.now() + days * 24 * 3600 * 1000).toISOString().slice(0, 10);
@@ -16,6 +16,7 @@ const KIDS_RATED = { certification_country: "US", certification: KIDS_MOVIE_RATI
 // so that one uses the Animation / Family genres instead.
 const KIDS_LISTS = {
   trending: () => ({ ...KIDS_RATED, sort_by: "popularity.desc" }),
+  trending_today: () => ({ ...KIDS_RATED, sort_by: "popularity.desc" }),
   popular: () => ({ ...KIDS_RATED, sort_by: "popularity.desc", "vote_count.gte": 50 }),
   top_rated: () => ({ ...KIDS_RATED, sort_by: "vote_average.desc", "vote_count.gte": 300 }),
   now_playing: () => ({ ...KIDS_RATED, sort_by: "popularity.desc", "primary_release_date.gte": dateIn(-60), "primary_release_date.lte": dateIn(0) }),
@@ -43,14 +44,14 @@ const toCard = (m) => ({
   backdropUrl: image(m.backdrop_path, "w1280"),
 });
 
-// GET /films/lists/:list?page=  (trending | popular | top_rated | now_playing | upcoming)
+// GET /films/lists/:list?page=  (trending | trending_today | popular | top_rated | now_playing | upcoming)
 const getList = handleTmdb("Error fetching film list", async (req, res) => {
   const { list } = req.params;
   if (!LISTS.includes(list)) return res.status(400).send({ message: `List must be one of: ${LISTS.join(", ")}` });
   if (isKidsRequest(req)) {
     return res.send(toPage(await tmdbGet("/discover/movie", { ...KIDS_LISTS[list](), page: pageOf(req) }, 6 * HOUR), toCard));
   }
-  const path = list === "trending" ? "/trending/movie/week" : `/movie/${list}`;
+  const path = { trending: "/trending/movie/week", trending_today: "/trending/movie/day" }[list] || `/movie/${list}`;
   res.send(toPage(await tmdbGet(path, { page: pageOf(req) }, 6 * HOUR), toCard));
 });
 

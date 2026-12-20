@@ -4,7 +4,7 @@ const { KIDS_TV_RATINGS, KIDS_TV_GENRES, KIDS_TV_EXCLUDED_GENRES, isKidsRequest 
 
 // TV series from TMDB, reshaped into the simple objects the client uses.
 
-const LISTS = ["trending", "popular", "top_rated", "airing_today", "on_the_air"];
+const LISTS = ["trending", "trending_today", "popular", "top_rated", "airing_today", "on_the_air"];
 const SORTS = { popular: "popularity.desc", rating: "vote_average.desc", newest: "first_air_date.desc" };
 
 const dateIn = (days) => new Date(Date.now() + days * 24 * 3600 * 1000).toISOString().slice(0, 10);
@@ -15,6 +15,7 @@ const dateIn = (days) => new Date(Date.now() + days * 24 * 3600 * 1000).toISOStr
 const KIDS_GENRES = { with_genres: KIDS_TV_GENRES.join("|"), without_genres: KIDS_TV_EXCLUDED_GENRES.join("|") };
 const KIDS_LISTS = {
   trending: () => ({ ...KIDS_GENRES, sort_by: "popularity.desc" }),
+  trending_today: () => ({ ...KIDS_GENRES, sort_by: "popularity.desc" }),
   popular: () => ({ ...KIDS_GENRES, sort_by: "popularity.desc", "vote_count.gte": 20 }),
   top_rated: () => ({ ...KIDS_GENRES, sort_by: "vote_average.desc", "vote_count.gte": 100 }),
   airing_today: () => ({ ...KIDS_GENRES, sort_by: "popularity.desc", "air_date.gte": dateIn(0), "air_date.lte": dateIn(0) }),
@@ -38,14 +39,14 @@ const toCard = (t) => ({
 
 const toPage = (data) => toPageOf(data, toCard);
 
-// GET /tv/lists/:list?page=  (trending | popular | top_rated | airing_today | on_the_air)
+// GET /tv/lists/:list?page=  (trending | trending_today | popular | top_rated | airing_today | on_the_air)
 const getList = handleTmdb("Error fetching TV list", async (req, res) => {
   const { list } = req.params;
   if (!LISTS.includes(list)) return res.status(400).send({ message: `List must be one of: ${LISTS.join(", ")}` });
   if (isKidsRequest(req)) {
     return res.send(toPage(await tmdbGet("/discover/tv", { ...KIDS_LISTS[list](), page: pageOf(req) }, 6 * HOUR)));
   }
-  const path = list === "trending" ? "/trending/tv/week" : `/tv/${list}`;
+  const path = { trending: "/trending/tv/week", trending_today: "/trending/tv/day" }[list] || `/tv/${list}`;
   res.send(toPage(await tmdbGet(path, { page: pageOf(req) }, 6 * HOUR)));
 });
 
@@ -172,4 +173,4 @@ const fetchSeasonNumbers = async (id) =>
 // Throws TmdbError (404 when the series doesn't exist).
 const fetchSeriesCard = async (id) => toCard(await tmdbGet(`/tv/${id}`, {}, 24 * HOUR));
 
-module.exports = { getList, getGenres, discover, search, getSeries, getSeason, fetchSeason, fetchSeasonNumbers, fetchSeriesCard, toCard, isKidsSeries };
+module.exports = { KIDS_GENRES, getList, getGenres, discover, search, getSeries, getSeason, fetchSeason, fetchSeasonNumbers, fetchSeriesCard, toCard, isKidsSeries };

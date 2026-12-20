@@ -226,7 +226,7 @@ http://localhost:3000
 Movies from TMDB are called **films** in the API, to keep them apart from the members' movies stored in MongoDB.
 
 ```http
-GET /films/lists/:list?page=   # trending | popular | top_rated | now_playing | upcoming
+GET /films/lists/:list?page=   # trending (this week) | trending_today | popular | top_rated | now_playing | upcoming
 GET /films/genres              # [{ id, name }]
 GET /films/discover?genre=&sort=popular|rating|newest&page=
 GET /films/:id                 # details: runtime, age rating, directors, cast, trailer key, logo URL, similar films
@@ -324,6 +324,14 @@ GET    /recommendations/me       # { rows: [{ because: { type, id, title, reason
 ```
 
 Up to 3 rows for the profile in use, based on the titles it liked and opened last (taking turns, a like first), using TMDB's suggestions for each. Disliked titles never start a row. Titles it already opened, liked or disliked are left out, and none appears in two rows. Members' movies are matched to TMDB by exact title and year. In a Kids profile every title is checked against its US age rating, and unrated ones are left out.
+
+### Surprise me
+
+```http
+GET    /surprise/me?skip=film-550,series-1396   # { item: card | null, because: { type, id, title, reason } | null }
+```
+
+One random title for the profile in use that it hasn't opened, liked or disliked: a suggestion for something it liked (these count double) or opened lately, rated 6 or higher. Without history, or when there's nothing new, a well-known and well-rated title (`because` is then null). `skip` leaves out titles it was just shown. Kids profiles only get titles with an allowed US age rating.
 
 ### Kids profiles
 
