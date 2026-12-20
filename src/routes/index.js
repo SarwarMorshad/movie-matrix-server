@@ -70,7 +70,7 @@ router.delete("/watchlist/me/films/:filmId", verifyToken, withProfile, watchlist
 router.get("/stats/watchlist-count/me", verifyToken, withProfile, watchlist.getWatchlistCount);
 
 // ---------- TV series (from TMDB, cached in MongoDB) ----------
-router.get("/tv/lists/:list", tv.getList); // trending | popular | top_rated | airing_today | on_the_air; ?page
+router.get("/tv/lists/:list", tv.getList); // trending | trending_today | popular | top_rated | airing_today | on_the_air; ?page
 router.get("/tv/genres", tv.getGenres);
 router.get("/tv/discover", tv.discover); // ?genre=<id>&sort=popular|rating|newest&page
 router.get("/tv/search", tv.search); // ?q=&page
@@ -78,7 +78,7 @@ router.get("/tv/:id", tv.getSeries);
 router.get("/tv/:id/season/:number", tv.getSeason);
 
 // ---------- Films (movies from TMDB, cached in MongoDB) ----------
-router.get("/films/lists/:list", film.getList); // trending | popular | top_rated | now_playing | upcoming; ?page
+router.get("/films/lists/:list", film.getList); // trending | trending_today | popular | top_rated | now_playing | upcoming; ?page
 router.get("/films/genres", film.getGenres);
 router.get("/films/discover", film.discover); // ?genre=<id>&sort=popular|rating|newest&page
 router.get("/films/:id", film.getFilm);
@@ -109,6 +109,7 @@ router.post("/history", verifyToken, withProfile, history.recordView); // { type
 router.delete("/history/me", verifyToken, withProfile, history.clearHistory);
 router.delete("/history/me/:type/:id", verifyToken, withProfile, history.removeView);
 router.get("/recommendations/me", verifyToken, withProfile, recommendation.getRecommendations); // "Because you liked / watched …" rows
+router.get("/surprise/me", verifyToken, withProfile, recommendation.getSurprise); // ?skip=film-1,series-2  one random title to suit the profile
 
 // ---------- Like / dislike, per profile ----------
 router.get("/likes/me/:type/:id", verifyToken, withProfile, like.getLike); // type: film | series | movie -> { value }

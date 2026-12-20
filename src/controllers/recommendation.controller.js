@@ -1,7 +1,7 @@
 const { collections } = require("../config/db");
 const { handle } = require("../utils/http");
 const { tmdbGet, isConfigured } = require("../services/tmdb");
-const { HOUR } = require("../utils/tmdbShape");
+const { HOUR, handleTmdb } = require("../utils/tmdbShape");
 const { KIDS_MOVIE_RATINGS, KIDS_TV_RATINGS } = require("../config/kids");
 const film = require("./film.controller");
 const tv = require("./tv.controller");
@@ -83,24 +83,32 @@ function pickSeeds(liked, opened) {
   return seeds.slice(0, SEEDS);
 }
 
-// GET /recommendations/me -> { rows: [{ because: { type, id, title, reason: "liked" | "watched" }, items: [card] }] }
-// Up to 3 rows. Titles the profile already opened, liked or disliked are left out, and none
-// appears in two rows.
-const getRecommendations = handle("Error fetching recommendations", async (req, res) => {
-  if (!isConfigured()) return res.send({ rows: [] });
-
+// What the profile in use opened and rated, newest first. `opened` leaves out disliked titles;
+// `known` has the key of every title it already opened, liked or disliked.
+async function tasteOf(req) {
   const own = { uid: req.user.uid, profileId: req.profile.id };
   const [opened, rated] = await Promise.all([
     history.find(own).sort({ viewedAt: -1 }).toArray(),
     likes.find(own).sort({ updatedAt: -1 }).toArray(),
   ]);
   const disliked = new Set(rated.filter((l) => l.value === "dislike").map(titleKey));
-  const seeds = pickSeeds(
-    rated.filter((l) => l.value === "like"),
-    opened.filter((h) => !disliked.has(titleKey(h)))
-  );
-  const keyOf = (t) => `${t.type}-${t.id}`;
-  const used = new Set([...opened, ...rated].map(titleKey));
+  return {
+    liked: rated.filter((l) => l.value === "like"),
+    opened: opened.filter((h) => !disliked.has(titleKey(h))),
+    known: new Set([...opened, ...rated].map(titleKey)),
+  };
+}
+
+const keyOf = (card) => `${card.type}-${card.id}`;
+
+// GET /recommendations/me -> { rows: [{ because: { type, id, title, reason: "liked" | "watched" }, items: [card] }] }
+// Up to 3 rows. Titles the profile already opened, liked or disliked are left out, and none
+// appears in two rows.
+const getRecommendations = handle("Error fetching recommendations", async (req, res) => {
+  if (!isConfigured()) return res.send({ rows: [] });
+
+  const { liked, opened, known: used } = await tasteOf(req);
+  const seeds = pickSeeds(liked, opened);
   const usedSeeds = new Set();
   const rows = [];
   // A few titles at a time, so TMDB isn't asked for more than the rows need
@@ -121,4 +129,85 @@ const getRecommendations = handle("Error fetching recommendations", async (req, 
   res.send({ rows });
 });
 
-module.exports = { getRecommendations };
+// ---------- Surprise me ----------
+
+const SURPRISE_SEEDS = 4; // titles to try before falling back to a well-rated one
+const SURPRISE_MIN_RATING = 6;
+const RECENT = 30; // only the latest opened titles say what the profile likes now
+
+const randomBelow = (n) => Math.floor(Math.random() * n);
+const shuffled = (list) => {
+  const copy = [...list];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = randomBelow(i + 1);
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+};
+
+// Well-known, well-rated titles, for a profile without (enough) history
+const WELL_RATED = {
+  film: (isKids) => ({
+    sort_by: "popularity.desc",
+    include_adult: false,
+    "vote_average.gte": isKids ? 6.5 : 7,
+    "vote_count.gte": isKids ? 300 : 1000,
+    ...(isKids && film.KIDS_RATED),
+  }),
+  series: (isKids) => ({
+    sort_by: "popularity.desc",
+    include_adult: false,
+    "vote_average.gte": 7,
+    "vote_count.gte": isKids ? 50 : 300,
+    ...(isKids && tv.KIDS_GENRES),
+  }),
+};
+const WELL_RATED_PAGES = 5; // 20 titles each
+
+async function wellRatedPick(isKids, isNew) {
+  // One kind at random; the other one is there in case the first has nothing new
+  for (const type of shuffled(["film", "series"])) {
+    for (const page of shuffled([...Array(WELL_RATED_PAGES).keys()]).slice(0, 2)) {
+      const data = await tmdbGet(`/discover${KINDS[type].path}`, { ...WELL_RATED[type](isKids), page: page + 1 }, 24 * HOUR);
+      const cards = (data.results || []).filter((t) => t.poster_path).map(KINDS[type].toCard).filter(isNew);
+      for (const card of shuffled(cards)) {
+        if (!isKids || (await allowedForKids(type, card.id))) return card;
+      }
+    }
+  }
+  return null;
+}
+
+// "film-550,series-1396" -> ["film-550", "series-1396"]
+const readSkip = (value) =>
+  String(value || "")
+    .split(",")
+    .slice(0, 50)
+    .filter((key) => /^(film|series)-\d{1,9}$/.test(key));
+
+// GET /surprise/me?skip=film-550,series-1396 -> { item: card | null, because: { type, id, title, reason } | null }
+// One random title the profile hasn't opened or rated yet: a suggestion for something it liked
+// (these count double) or opened lately, else a well-rated title. `skip`: ones it was just shown.
+const getSurprise = handleTmdb("Error picking a title", async (req, res) => {
+  const { isKids } = req.profile;
+  const { liked, opened, known } = await tasteOf(req);
+  readSkip(req.query.skip).forEach((key) => known.add(key));
+  const isNew = (card) => !known.has(keyOf(card));
+
+  const entries = [...liked, ...liked].map((l) => ({ ...l, reason: "liked" })).concat(opened.slice(0, RECENT).map((h) => ({ ...h, reason: "watched" })));
+  const seeds = new Map(); // one entry per title; a like goes before "watched"
+  for (const entry of shuffled(entries)) {
+    const key = titleKey(entry);
+    if (!seeds.has(key) || entry.reason === "liked") seeds.set(key, entry);
+  }
+  for (const entry of [...seeds.values()].slice(0, SURPRISE_SEEDS)) {
+    const found = await suggestionsFor(entry, isKids);
+    if (!found) continue;
+    known.add(keyOf(found.seed)); // a members' movie's TMDB twin
+    const [item] = shuffled(found.items.filter((card) => isNew(card) && card.rating >= SURPRISE_MIN_RATING));
+    if (item) return res.send({ item, because: found.seed });
+  }
+  res.send({ item: await wellRatedPick(isKids, isNew), because: null });
+});
+
+module.exports = { getRecommendations, getSurprise };
