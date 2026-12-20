@@ -17,9 +17,9 @@ module.exports = { PAID_PLANS, PLAN_KEYS, INTERVALS, CLIENT_URLS };
 
 // What each plan allows (Infinity = no limit). Shown on the client's Plans page.
 const PLAN_LIMITS = {
-  free: { myList: 50, movies: 10, profiles: 1, kids: false },
-  pro: { myList: Infinity, movies: Infinity, profiles: 2, kids: true },
-  premium: { myList: Infinity, movies: Infinity, profiles: 5, kids: true },
+  free: { myList: 50, movies: 10, profiles: 1, kids: false, filters: false },
+  pro: { myList: Infinity, movies: Infinity, profiles: 2, kids: true, filters: true },
+  premium: { myList: Infinity, movies: Infinity, profiles: 5, kids: true, filters: true },
 };
 const limitsFor = (plan) => PLAN_LIMITS[plan] || PLAN_LIMITS.free;
 
