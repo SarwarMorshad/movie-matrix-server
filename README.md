@@ -195,7 +195,7 @@ Authorization: Bearer <firebase-id-token>
 
 | Access | Routes |
 | --- | --- |
-| Public | `GET /movies`, `/movies/:id`, `/movies-top-rated`, `/movies-recent`, `/movies-browse`, `/reviews/:movieId`, `/stats/*`, all `/tv/*` and `/films/*` routes |
+| Public | `GET /movies`, `/movies/:id`, `/movies-top-rated`, `/movies-recent`, `/movies-browse`, `/reviews/:movieId`, `/reviews/:type/:id`, `/stats/*`, all `/tv/*` and `/films/*` routes |
 | Logged in | `POST /movies`, `POST /reviews`, `GET /my-movies`, `GET /my-reviews`, `POST /users`, `GET /users/me`, `PATCH /users/me`, watchlist routes |
 | Owner or admin | `PUT/DELETE /movies/:id`, `PUT/DELETE /reviews/:id` |
 
@@ -502,6 +502,15 @@ GET /reviews/:movieId
 
 **Response:** Array of approved reviews
 
+#### Get Reviews for a Film or Series
+
+```http
+GET /reviews/film/:tmdbId
+GET /reviews/series/:tmdbId
+```
+
+**Response:** `{ reviews: [{ _id, rating, comment, userName, userPhoto, createdAt, updatedAt, mine }], communityRating }`. `communityRating` is the average, or `null` with no reviews. Public; email addresses are left out, and `mine` is true on the caller's own review when they send a token.
+
 ---
 
 #### Get My Reviews
@@ -528,17 +537,17 @@ POST /reviews
 {
   "movieId": "60d5ec49f1b2c8b1f8c4e1a1",
   "rating": 8.5,
-  "comment": "Great movie!",
-  "userEmail": "user@example.com",
-  "userName": "John Doe",
-  "userPhoto": "https://example.com/photo.jpg"
+  "comment": "Great movie!"
 }
 ```
+
+For a film or series, send `"type": "film"` or `"series"` and `"tmdbId"` instead of `movieId`. The reviewer's name and photo come from their account, and a film's or series' title and poster from TMDB.
 
 **Validations:**
 
 - Rating must be between 1-10
-- Users can only review a movie once
+- Comments are text, up to 2000 characters
+- Users can only review a title once
 - Automatically updates movie's average rating
 
 ---
@@ -713,7 +722,11 @@ GET /stats/watchlist-count/:email
 ```javascript
 {
   _id: ObjectId,
-  movieId: String,
+  movieId: String,             // a member's movie, or instead:
+  mediaType: "film" | "series",
+  tmdbId: Number,
+  title: String,               // saved from TMDB, with posterUrl
+  posterUrl: String,
   rating: Number,
   comment: String,
   userEmail: String,

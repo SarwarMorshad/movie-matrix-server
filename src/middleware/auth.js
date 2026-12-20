@@ -26,6 +26,11 @@ const verifyToken = (req, res, next) => checkToken(req, res, next, { allowUnveri
 // yet. Only for saving the profile right after sign-up.
 const verifyTokenAllowUnverified = (req, res, next) => checkToken(req, res, next, { allowUnverified: true });
 
+// For public routes that show a little more to a logged-in visitor: without a token the
+// request goes on with no req.user.
+const optionalUser = (req, res, next) =>
+  req.headers.authorization ? checkToken(req, res, next, { allowUnverified: true }) : next();
+
 async function checkToken(req, res, next, { allowUnverified }) {
   const auth = getAuth();
   if (!auth) {
@@ -93,4 +98,4 @@ function requireAdmin(req, res, next) {
 const isOwnerOrAdmin = (user, ownerEmail) =>
   isAdminRole(user.role) || (!!ownerEmail && String(ownerEmail).toLowerCase() === user.email);
 
-module.exports = { verifyToken, verifyTokenAllowUnverified, requireRecentSignIn, requireAdmin, isOwnerOrAdmin, roleOf, isAdminRole };
+module.exports = { verifyToken, verifyTokenAllowUnverified, optionalUser, requireRecentSignIn, requireAdmin, isOwnerOrAdmin, roleOf, isAdminRole };
