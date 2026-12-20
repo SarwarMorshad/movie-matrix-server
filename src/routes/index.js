@@ -21,6 +21,7 @@ const search = require("../controllers/search.controller");
 const profile = require("../controllers/profile.controller");
 const history = require("../controllers/history.controller");
 const like = require("../controllers/like.controller");
+const episode = require("../controllers/episode.controller");
 const recommendation = require("../controllers/recommendation.controller");
 const billing = require("../controllers/billing.controller");
 const admin = require("../controllers/admin.controller");
@@ -112,6 +113,11 @@ router.get("/recommendations/me", verifyToken, withProfile, recommendation.getRe
 // ---------- Like / dislike, per profile ----------
 router.get("/likes/me/:type/:id", verifyToken, withProfile, like.getLike); // type: film | series | movie -> { value }
 router.put("/likes", verifyToken, withProfile, like.setLike); // { type, id, value: like | dislike | null }
+
+// ---------- Watched episodes, per profile ----------
+router.get("/episodes/me/next", verifyToken, withProfile, episode.getNextEpisodes); // the next episode of each series they've started
+router.get("/episodes/me/:seriesId", verifyToken, withProfile, episode.getWatched); // -> { watched: { season: [episode] } }
+router.put("/episodes/me/:seriesId", verifyToken, withProfile, episode.setWatched); // { season, episode?, watched }; no episode = whole season
 
 // ---------- Billing (Stripe Checkout, test mode) ----------
 router.post("/billing/checkout", verifyToken, billing.createCheckout); // { plan: pro | premium, interval: monthly | yearly } -> { url }

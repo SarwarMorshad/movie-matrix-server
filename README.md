@@ -265,7 +265,7 @@ A profile is `{ id, name, avatar, isPrimary, isKids, hasPin, createdAt }`. `isKi
 
 **Forgotten PIN:** `POST /profiles/:id/reset-pin` doesn't ask for the old PIN. Instead the account owner must have signed in again (password or Google) within the last 5 minutes, or it answers `403 RECENT_SIGN_IN_REQUIRED`. The time comes from the signed Firebase token.
 
-**Which profile is in use:** per-profile routes (My List, viewing history and likes) read the `X-Profile-Id` header (missing = the main profile, for older clients) and check it belongs to the account. A PIN-locked profile also needs its token in `X-Profile-Token`, or the server answers `403 PROFILE_LOCKED`. Items saved to My List before profiles existed belong to the main profile.
+**Which profile is in use:** per-profile routes (My List, viewing history, likes and watched episodes) read the `X-Profile-Id` header (missing = the main profile, for older clients) and check it belongs to the account. A PIN-locked profile also needs its token in `X-Profile-Token`, or the server answers `403 PROFILE_LOCKED`. Items saved to My List before profiles existed belong to the main profile.
 
 ### Viewing history ("Continue watching")
 
@@ -306,6 +306,16 @@ One answer per profile and title. Only that profile sees it; it steers the recom
 GET /likes/me/:type/:id          # type: film | series | movie -> { value: "like" | "dislike" | null }
 PUT /likes                       # { type, id, value: "like" | "dislike" | null } — null takes it back
 ```
+
+### Watched episodes
+
+```http
+GET /episodes/me/:seriesId       # { watched: { "1": [1, 2, 3] } } — season -> episode numbers
+PUT /episodes/me/:seriesId       # { season, episode, watched: true | false }; without `episode`, the whole season
+GET /episodes/me/next            # { items: [{ ...card, next: { season, episode, name, airDate } }] }
+```
+
+Per profile. Only episodes that have aired can be ticked off. `next` is the first aired episode after the furthest one watched, for up to 20 series, last ticked first; series the profile is up to date with are left out.
 
 ### Recommendations ("Because you liked / watched …")
 

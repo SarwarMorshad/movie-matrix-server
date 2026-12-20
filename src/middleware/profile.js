@@ -5,7 +5,7 @@ const { getOrCreatePrimary, hasSession } = require("../services/profiles");
 const { profiles } = collections;
 
 // Use after verifyToken on routes whose data belongs to one viewer profile
-// (My List, viewing history, likes). The client sends:
+// (My List, viewing history, likes, watched episodes). The client sends:
 //   X-Profile-Id     the profile in use (missing = the main profile, for older clients)
 //   X-Profile-Token  for a PIN-locked profile: the token from POST /profiles/:id/unlock
 // Sets req.profile = { id, isPrimary, isKids }.

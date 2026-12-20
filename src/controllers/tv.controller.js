@@ -137,8 +137,13 @@ const getSeason = handleTmdb("Error fetching season", async (req, res) => {
   const number = positiveInt(req.params.number);
   if (!id || number === null) return res.status(400).send({ message: "Invalid series or season" });
 
+  res.send(await fetchSeason(id, number));
+});
+
+// One season with its episodes. Throws TmdbError (404 when there's no such season).
+async function fetchSeason(id, number) {
   const s = await tmdbGet(`/tv/${id}/season/${number}`, {}, 24 * HOUR);
-  res.send({
+  return {
     number: s.season_number,
     name: s.name,
     overview: s.overview || "",
@@ -153,11 +158,18 @@ const getSeason = handleTmdb("Error fetching season", async (req, res) => {
       rating: round1(e.vote_average),
       stillUrl: image(e.still_path, "w300"),
     })),
-  });
-});
+  };
+}
+
+// The numbers of a series' seasons, in order, without "Specials"
+const fetchSeasonNumbers = async (id) =>
+  ((await tmdbGet(`/tv/${id}`, {}, 24 * HOUR)).seasons || [])
+    .filter((s) => s.season_number > 0 && s.episode_count > 0)
+    .map((s) => s.season_number)
+    .sort((a, b) => a - b);
 
 // Card details for one series (used when saving a series to My List).
 // Throws TmdbError (404 when the series doesn't exist).
 const fetchSeriesCard = async (id) => toCard(await tmdbGet(`/tv/${id}`, {}, 24 * HOUR));
 
-module.exports = { getList, getGenres, discover, search, getSeries, getSeason, fetchSeriesCard, toCard, isKidsSeries };
+module.exports = { getList, getGenres, discover, search, getSeries, getSeason, fetchSeason, fetchSeasonNumbers, fetchSeriesCard, toCard, isKidsSeries };
