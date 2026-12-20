@@ -23,6 +23,7 @@ const profile = require("../controllers/profile.controller");
 const history = require("../controllers/history.controller");
 const like = require("../controllers/like.controller");
 const release = require("../controllers/release.controller");
+const notification = require("../controllers/notification.controller");
 const episode = require("../controllers/episode.controller");
 const recommendation = require("../controllers/recommendation.controller");
 const billing = require("../controllers/billing.controller");
@@ -122,6 +123,10 @@ router.get("/releases/:when", release.getReleases); // when: upcoming | new -> f
 router.get("/reminders/me", verifyToken, withProfile, release.getReminders); // soonest first
 router.post("/reminders", verifyToken, withProfile, release.addReminder); // { type: film | series, id }
 router.delete("/reminders/me/:type/:id", verifyToken, withProfile, release.removeReminder);
+
+// ---------- Notifications (the bell), per profile ----------
+router.get("/notifications/me", verifyToken, withProfile, notification.getNotifications); // new episodes of saved series, reminders that are out
+router.post("/notifications/me/seen", verifyToken, withProfile, notification.markSeen); // { ids }
 
 // ---------- Watched episodes, per profile ----------
 router.get("/episodes/me/next", verifyToken, withProfile, episode.getNextEpisodes); // the next episode of each series they've started

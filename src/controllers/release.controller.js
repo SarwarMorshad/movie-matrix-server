@@ -66,9 +66,9 @@ const getReleases = handleTmdb("Error fetching releases", async (req, res) => {
 
 const ownerOf = (req) => ({ uid: req.user.uid, profileId: req.profile.id });
 
-// GET /reminders/me -> { items: [{ ...card, type, releaseDate }] }, soonest first, undated last.
+// The profile's reminders, soonest first, undated last: [{ ...card, type, releaseDate }].
 // Release dates move, so the ones still waiting are looked up again (cached for a day).
-const getReminders = handle("Error fetching reminders", async (req, res) => {
+async function currentReminders(req) {
   const today = dateIn(0);
   const rows = await reminders
     .find({ ...ownerOf(req), $or: [{ releaseDate: null }, { releaseDate: { $gte: dateIn(-KEEP_DAYS) } }] })
@@ -89,7 +89,12 @@ const getReminders = handle("Error fetching reminders", async (req, res) => {
     })
   );
   items.sort((a, b) => (a.releaseDate || "9999").localeCompare(b.releaseDate || "9999"));
-  res.send({ items });
+  return items;
+}
+
+// GET /reminders/me -> { items }
+const getReminders = handle("Error fetching reminders", async (req, res) => {
+  res.send({ items: await currentReminders(req) });
 });
 
 // POST /reminders { type: "film" | "series", id } -> 201 { ...card, type, releaseDate }
@@ -124,4 +129,4 @@ const removeReminder = handle("Error removing the reminder", async (req, res) =>
   res.send({ removed: true });
 });
 
-module.exports = { getReleases, getReminders, addReminder, removeReminder };
+module.exports = { getReleases, currentReminders, getReminders, addReminder, removeReminder };

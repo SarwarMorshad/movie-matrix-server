@@ -119,6 +119,7 @@ const getWatchlistCount = handle("Error fetching watchlist count", async (req, r
 });
 
 module.exports = {
+  scope,
   getWatchlist,
   getMyList,
   addToWatchlist,

@@ -6,7 +6,7 @@ const { MAX_PROFILES, MAX_PROFILE_NAME, AVATARS, MAX_PIN_ATTEMPTS, PIN_LOCK_MINU
 
 const { getOrCreatePrimary, createSession, endSessions } = require("../services/profiles");
 
-const { profiles, watchlist, history, likes, reminders, episodes } = collections;
+const { profiles, watchlist, history, likes, reminders, episodes, notificationsSeen } = collections;
 
 // Viewer profiles ("Who's watching?"): up to MAX_PROFILES per account, each with a
 // name, an avatar and an optional 4-digit PIN. The first (primary) profile is made
@@ -190,6 +190,7 @@ const deleteProfile = handle("Error deleting profile", async (req, res) => {
     history.deleteMany({ profileId: profile._id }),
     likes.deleteMany({ profileId: profile._id }),
     reminders.deleteMany({ profileId: profile._id }),
+    notificationsSeen.deleteOne({ _id: profile._id }),
     episodes.deleteMany({ profileId: profile._id }),
     endSessions(profile._id),
   ]);
