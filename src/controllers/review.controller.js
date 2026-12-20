@@ -35,17 +35,20 @@ const getMovieReviews = handle("Error fetching reviews", async (req, res) => {
 });
 
 // GET /reviews/:type/:id  (type: film | series, TMDB id)
-// -> { reviews: [{ _id, rating, comment, userName, userPhoto, createdAt, updatedAt, mine }], communityRating }
+// -> { reviews: [{ _id, rating, comment, userName, userPhoto, createdAt, updatedAt, mine, hidden }], communityRating }
 // Public, so it leaves out reviewers' email addresses; `mine` marks the logged-in user's own.
+// A review an admin has hidden is sent to its author only (`hidden: true`) and doesn't count.
 const getTitleReviews = handle("Error fetching reviews", async (req, res) => {
   const { type } = req.params;
   const tmdbId = positiveInt(req.params.id);
   if (!Object.hasOwn(FETCH_CARD, type) || !tmdbId) return res.status(400).send({ message: "Use /reviews/film/:id or /reviews/series/:id" });
 
-  const list = await reviews.find({ mediaType: type, tmdbId, moderated: true }).sort({ createdAt: -1 }).toArray();
+  const isMine = (r) => Boolean(req.user?.email) && r.userEmail === req.user.email;
+  const all = await reviews.find({ mediaType: type, tmdbId }).sort({ createdAt: -1 }).toArray();
+  const isHidden = (r) => r.moderated !== true;
   res.set("Cache-Control", "no-cache"); // `mine` depends on who asks
   res.send({
-    reviews: list.map((r) => ({
+    reviews: all.filter((r) => !isHidden(r) || isMine(r)).map((r) => ({
       _id: r._id,
       rating: r.rating,
       comment: r.comment,
@@ -53,9 +56,10 @@ const getTitleReviews = handle("Error fetching reviews", async (req, res) => {
       userPhoto: r.userPhoto,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt || null,
-      mine: Boolean(req.user?.email) && r.userEmail === req.user.email,
+      mine: isMine(r),
+      hidden: isHidden(r),
     })),
-    communityRating: averageRating(list),
+    communityRating: averageRating(all.filter((r) => !isHidden(r))),
   });
 });
 
