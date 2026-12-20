@@ -5,7 +5,7 @@
 //          owner checks for movies/reviews happen inside the controllers
 
 const express = require("express");
-const { verifyToken, verifyTokenAllowUnverified, requireAdmin } = require("../middleware/auth");
+const { verifyToken, verifyTokenAllowUnverified, requireRecentSignIn, requireAdmin } = require("../middleware/auth");
 const { withProfile } = require("../middleware/profile");
 
 const stats = require("../controllers/stats.controller");
@@ -90,6 +90,7 @@ router.post("/profiles", verifyToken, profile.createProfile); // { name, avatar,
 router.patch("/profiles/:id", verifyToken, profile.updateProfile); // { name?, avatar?, isKids?, pin?, removePin?, currentPin? }
 router.delete("/profiles/:id", verifyToken, profile.deleteProfile); // { currentPin? } — not the main profile
 router.post("/profiles/:id/unlock", verifyToken, profile.unlockProfile); // { pin } -> { unlocked, token? }
+router.post("/profiles/:id/reset-pin", verifyToken, requireRecentSignIn, profile.resetPin); // { pin? } forgotten PIN: set a new one, or none to remove the lock
 
 // ---------- Viewing history ("Continue watching"), per profile ----------
 router.get("/history/me", verifyToken, withProfile, history.getHistory); // ?limit=  newest first

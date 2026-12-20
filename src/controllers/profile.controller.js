@@ -202,4 +202,21 @@ const unlockProfile = handle("Error unlocking profile", async (req, res) => {
   res.send({ unlocked: true, ...(profile.pinHash ? { token: await createSession(profile) } : {}) });
 });
 
-module.exports = { listProfiles, createProfile, updateProfile, deleteProfile, unlockProfile };
+// POST /profiles/:id/reset-pin { pin? } -> profile, plus `token` when a new PIN is set
+// For a forgotten PIN: no current PIN needed, but the route requires a recent sign-in.
+// Without `pin` the lock is removed.
+const resetPin = handle("Error resetting the PIN", async (req, res) => {
+  const profile = await loadOwnProfile(req, res);
+  if (!profile) return;
+  const pin = req.body?.pin;
+  if (pin != null && !isPin(pin)) return res.status(400).send({ message: "A PIN is 4 digits" });
+
+  const changes = { pinHash: pin ? hashPin(pin) : null, failedPins: 0, pinLockedUntil: null, updatedAt: new Date() };
+  await profiles.updateOne({ _id: profile._id }, { $set: changes });
+  // Every device has to enter the new PIN, except this one
+  await endSessions(profile._id);
+  const token = pin ? await createSession(profile) : null;
+  res.send({ ...toProfile({ ...profile, ...changes }), ...(token ? { token } : {}) });
+});
+
+module.exports = { listProfiles, createProfile, updateProfile, deleteProfile, unlockProfile, resetPin };
