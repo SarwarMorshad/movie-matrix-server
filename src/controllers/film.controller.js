@@ -104,6 +104,7 @@ const getFilm = handleTmdb("Error fetching film", async (req, res) => {
     trailerKey: pickTrailerKey(m.videos?.results), // YouTube video id
     logoUrl: image(pickLogoPath(m.images?.logos), "w500"), // title artwork, or null
     cast: (m.credits?.cast || []).slice(0, 12).map((c) => ({
+      id: c.id, // opens /people/:id
       name: c.name,
       character: c.character,
       photoUrl: image(c.profile_path, "w185"),
@@ -119,4 +120,4 @@ const getFilm = handleTmdb("Error fetching film", async (req, res) => {
 // Throws TmdbError (404 when the film doesn't exist).
 const fetchFilmCard = async (id) => toCard(await tmdbGet(`/movie/${id}`, {}, 24 * HOUR));
 
-module.exports = { getList, getGenres, discover, getFilm, fetchFilmCard, toCard, isKidsFilm };
+module.exports = { KIDS_RATED, getList, getGenres, discover, getFilm, fetchFilmCard, toCard, isKidsFilm };

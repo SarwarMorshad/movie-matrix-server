@@ -195,7 +195,7 @@ Authorization: Bearer <firebase-id-token>
 
 | Access | Routes |
 | --- | --- |
-| Public | `GET /movies`, `/movies/:id`, `/movies-top-rated`, `/movies-recent`, `/movies-browse`, `/reviews/:movieId`, `/stats/*`, all `/tv/*` and `/films/*` routes |
+| Public | `GET /movies`, `/movies/:id`, `/movies-top-rated`, `/movies-recent`, `/movies-browse`, `/reviews/:movieId`, `/reviews/:type/:id`, `/stats/*`, all `/tv/*`, `/films/*`, `/people/*` and `/watch/*` routes |
 | Logged in | `POST /movies`, `POST /reviews`, `GET /my-movies`, `GET /my-reviews`, `POST /users`, `GET /users/me`, `PATCH /users/me`, watchlist routes |
 | Owner or admin | `PUT/DELETE /movies/:id`, `PUT/DELETE /reviews/:id` |
 
@@ -256,13 +256,16 @@ POST   /profiles                # { name, avatar, pin? } -> 201 profile; 409 PRO
 PATCH  /profiles/:id            # { name?, avatar?, pin?, removePin?, currentPin? }
 DELETE /profiles/:id            # { currentPin? }; the main profile can't be deleted
 POST   /profiles/:id/unlock     # { pin } -> { unlocked: true }
+POST   /profiles/:id/reset-pin  # { pin? }; forgotten PIN: sets a new one, or removes the lock without `pin`
 ```
 
 A profile is `{ id, name, avatar, isPrimary, isKids, hasPin, createdAt }`. `isKids: true` makes it a Kids profile (not allowed for the main profile). Names are 1–20 characters and unique per account (ignoring case). `avatar` is one of `avatar-1` … `avatar-12` (drawn by the client).
 
 **PIN lock:** a PIN is 4 digits, stored as a salted scrypt hash and never returned. Changing or removing the PIN, or deleting a locked profile, needs `currentPin`. A wrong PIN gives `403 WRONG_PIN`; after 5 wrong tries the profile is locked for 5 minutes (`429 PIN_LOCKED`). The right PIN on `POST /profiles/:id/unlock` returns a `token` (valid 30 days; only its hash is stored). Changing or removing a PIN signs every device out of that profile.
 
-**Which profile is in use:** per-profile routes (My List and viewing history) read the `X-Profile-Id` header (missing = the main profile, for older clients) and check it belongs to the account. A PIN-locked profile also needs its token in `X-Profile-Token`, or the server answers `403 PROFILE_LOCKED`. Items saved to My List before profiles existed belong to the main profile.
+**Forgotten PIN:** `POST /profiles/:id/reset-pin` doesn't ask for the old PIN. Instead the account owner must have signed in again (password or Google) within the last 5 minutes, or it answers `403 RECENT_SIGN_IN_REQUIRED`. The time comes from the signed Firebase token.
+
+**Which profile is in use:** per-profile routes (My List, viewing history, likes and watched episodes) read the `X-Profile-Id` header (missing = the main profile, for older clients) and check it belongs to the account. A PIN-locked profile also needs its token in `X-Profile-Token`, or the server answers `403 PROFILE_LOCKED`. Items saved to My List before profiles existed belong to the main profile.
 
 ### Viewing history ("Continue watching")
 
@@ -277,13 +280,50 @@ DELETE /history/me               # clear this profile's history
 
 Cards are looked up on the server (TMDB or the members' movies), never taken from the client.
 
-### Recommendations ("Because you watched …")
+### People
 
 ```http
-GET    /recommendations/me       # { rows: [{ because: { type, id, title }, items: [card] }] }
+GET /people/:id                  # TMDB person id, from `cast[].id` on a film or series
+                                 # { id, name, photoUrl, job, biography, birthday, deathday, birthplace, knownFor, films, series }
 ```
 
-Up to 3 rows for the profile in use, based on the titles it opened last, using TMDB's suggestions for each. Titles it already opened are left out, and none appears in two rows. Members' movies are matched to TMDB by exact title and year. In a Kids profile every title is checked against its US age rating, and unrated ones are left out.
+`films` and `series` are newest first and `knownFor` is the 12 most voted-for titles; each card also has the person's `role`. Directing and creating count as well as acting. Talk shows, news, documentaries about them and other appearances as themselves are left out, unless that's all there is.
+
+### Where to watch
+
+```http
+GET /watch/:type/:id?country=BD  # type: film | series (TMDB id)
+                                 # { country, countries, link, stream, free, ads, rent, buy }
+```
+
+Streaming services, shops and rentals that have the title in one country, each as `{ id, name, logoUrl }`. Without `country` it's the visitor's own, from the `x-vercel-ip-country` header Vercel adds (`US` on a local server). `countries` lists the country codes with any service for the title. The data comes from JustWatch through TMDB, and JustWatch must be credited where it's shown.
+
+### Like / dislike
+
+One answer per profile and title. Only that profile sees it; it steers the recommendations below.
+
+```http
+GET /likes/me/:type/:id          # type: film | series | movie -> { value: "like" | "dislike" | null }
+PUT /likes                       # { type, id, value: "like" | "dislike" | null } — null takes it back
+```
+
+### Watched episodes
+
+```http
+GET /episodes/me/:seriesId       # { watched: { "1": [1, 2, 3] } } — season -> episode numbers
+PUT /episodes/me/:seriesId       # { season, episode, watched: true | false }; without `episode`, the whole season
+GET /episodes/me/next            # { items: [{ ...card, next: { season, episode, name, airDate } }] }
+```
+
+Per profile. Only episodes that have aired can be ticked off. `next` is the first aired episode after the furthest one watched, for up to 20 series, last ticked first; series the profile is up to date with are left out.
+
+### Recommendations ("Because you liked / watched …")
+
+```http
+GET    /recommendations/me       # { rows: [{ because: { type, id, title, reason: "liked" | "watched" }, items: [card] }] }
+```
+
+Up to 3 rows for the profile in use, based on the titles it liked and opened last (taking turns, a like first), using TMDB's suggestions for each. Disliked titles never start a row. Titles it already opened, liked or disliked are left out, and none appears in two rows. Members' movies are matched to TMDB by exact title and year. In a Kids profile every title is checked against its US age rating, and unrated ones are left out.
 
 ### Kids profiles
 
@@ -292,6 +332,7 @@ While a Kids profile is in use, the client adds `?kids=1` to catalogue requests,
 - **Films** (`/films/lists/:list`, `/films/discover`): only US ratings G and PG. "Coming soon" uses the Animation / Family genres, since unreleased films rarely have a rating yet.
 - **TV** (`/tv/lists/:list`, `/tv/discover`): TMDB can't filter TV by rating, so the Kids and Family genres are used (without Crime, Drama, War & Politics).
 - **Title pages** (`/films/:id`, `/tv/:id`): anything rated above PG / TV-PG (or an unrated film) gives `403 KIDS_BLOCKED`; "More like this" is filtered too.
+- **People** (`/people/:id`): only films rated G or PG, and series from the same genres as the TV rows.
 - **Search** keeps only Animation / Family films and Kids / Family series; **members' movies** (`/movies-top-rated`, `/movies-recent`, `/movies-browse`) only the Animation genre.
 
 `kids=1` is a viewing filter set by the app, not a security boundary.
@@ -499,6 +540,15 @@ GET /reviews/:movieId
 
 **Response:** Array of approved reviews
 
+#### Get Reviews for a Film or Series
+
+```http
+GET /reviews/film/:tmdbId
+GET /reviews/series/:tmdbId
+```
+
+**Response:** `{ reviews: [{ _id, rating, comment, userName, userPhoto, createdAt, updatedAt, mine, hidden }], communityRating }`. `communityRating` is the average, or `null` with no reviews. Public; email addresses are left out, and `mine` is true on the caller's own review when they send a token. A review hidden by an admin is sent only to its author, with `hidden: true`.
+
 ---
 
 #### Get My Reviews
@@ -525,17 +575,17 @@ POST /reviews
 {
   "movieId": "60d5ec49f1b2c8b1f8c4e1a1",
   "rating": 8.5,
-  "comment": "Great movie!",
-  "userEmail": "user@example.com",
-  "userName": "John Doe",
-  "userPhoto": "https://example.com/photo.jpg"
+  "comment": "Great movie!"
 }
 ```
+
+For a film or series, send `"type": "film"` or `"series"` and `"tmdbId"` instead of `movieId`. The reviewer's name and photo come from their account, and a film's or series' title and poster from TMDB.
 
 **Validations:**
 
 - Rating must be between 1-10
-- Users can only review a movie once
+- Comments are text, up to 2000 characters
+- Users can only review a title once
 - Automatically updates movie's average rating
 
 ---
@@ -710,7 +760,11 @@ GET /stats/watchlist-count/:email
 ```javascript
 {
   _id: ObjectId,
-  movieId: String,
+  movieId: String,             // a member's movie, or instead:
+  mediaType: "film" | "series",
+  tmdbId: Number,
+  title: String,               // saved from TMDB, with posterUrl
+  posterUrl: String,
   rating: Number,
   comment: String,
   userEmail: String,

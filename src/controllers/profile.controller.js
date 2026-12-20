@@ -6,7 +6,7 @@ const { MAX_PROFILES, MAX_PROFILE_NAME, AVATARS, MAX_PIN_ATTEMPTS, PIN_LOCK_MINU
 
 const { getOrCreatePrimary, createSession, endSessions } = require("../services/profiles");
 
-const { profiles, watchlist, history } = collections;
+const { profiles, watchlist, history, likes, episodes } = collections;
 
 // Viewer profiles ("Who's watching?"): up to MAX_PROFILES per account, each with a
 // name, an avatar and an optional 4-digit PIN. The first (primary) profile is made
@@ -184,10 +184,12 @@ const deleteProfile = handle("Error deleting profile", async (req, res) => {
   if (profile.isPrimary) return res.status(400).send({ message: "The main profile can't be deleted" });
   if (!(await checkPin(profile, req.body?.currentPin, res))) return;
   await profiles.deleteOne({ _id: profile._id });
-  // Its list, history and unlocked devices go with it
+  // Its list, history, likes, watched episodes and unlocked devices go with it
   await Promise.all([
     watchlist.deleteMany({ profileId: profile._id }),
     history.deleteMany({ profileId: profile._id }),
+    likes.deleteMany({ profileId: profile._id }),
+    episodes.deleteMany({ profileId: profile._id }),
     endSessions(profile._id),
   ]);
   res.send({ deleted: true });
@@ -202,4 +204,21 @@ const unlockProfile = handle("Error unlocking profile", async (req, res) => {
   res.send({ unlocked: true, ...(profile.pinHash ? { token: await createSession(profile) } : {}) });
 });
 
-module.exports = { listProfiles, createProfile, updateProfile, deleteProfile, unlockProfile };
+// POST /profiles/:id/reset-pin { pin? } -> profile, plus `token` when a new PIN is set
+// For a forgotten PIN: no current PIN needed, but the route requires a recent sign-in.
+// Without `pin` the lock is removed.
+const resetPin = handle("Error resetting the PIN", async (req, res) => {
+  const profile = await loadOwnProfile(req, res);
+  if (!profile) return;
+  const pin = req.body?.pin;
+  if (pin != null && !isPin(pin)) return res.status(400).send({ message: "A PIN is 4 digits" });
+
+  const changes = { pinHash: pin ? hashPin(pin) : null, failedPins: 0, pinLockedUntil: null, updatedAt: new Date() };
+  await profiles.updateOne({ _id: profile._id }, { $set: changes });
+  // Every device has to enter the new PIN, except this one
+  await endSessions(profile._id);
+  const token = pin ? await createSession(profile) : null;
+  res.send({ ...toProfile({ ...profile, ...changes }), ...(token ? { token } : {}) });
+});
+
+module.exports = { listProfiles, createProfile, updateProfile, deleteProfile, unlockProfile, resetPin };

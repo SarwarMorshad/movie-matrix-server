@@ -5,7 +5,7 @@
 //          owner checks for movies/reviews happen inside the controllers
 
 const express = require("express");
-const { verifyToken, verifyTokenAllowUnverified, requireAdmin } = require("../middleware/auth");
+const { verifyToken, verifyTokenAllowUnverified, optionalUser, requireRecentSignIn, requireAdmin } = require("../middleware/auth");
 const { withProfile } = require("../middleware/profile");
 
 const stats = require("../controllers/stats.controller");
@@ -15,9 +15,13 @@ const watchlist = require("../controllers/watchlist.controller");
 const user = require("../controllers/user.controller");
 const tv = require("../controllers/tv.controller");
 const film = require("../controllers/film.controller");
+const person = require("../controllers/person.controller");
+const watch = require("../controllers/watch.controller");
 const search = require("../controllers/search.controller");
 const profile = require("../controllers/profile.controller");
 const history = require("../controllers/history.controller");
+const like = require("../controllers/like.controller");
+const episode = require("../controllers/episode.controller");
 const recommendation = require("../controllers/recommendation.controller");
 const billing = require("../controllers/billing.controller");
 const admin = require("../controllers/admin.controller");
@@ -47,9 +51,10 @@ router.put("/movies/:id", verifyToken, movie.updateMovie); // owner or admin
 router.delete("/movies/:id", verifyToken, movie.deleteMovie); // owner or admin
 
 // ---------- Reviews ----------
-router.get("/reviews/:movieId", review.getMovieReviews);
+router.get("/reviews/:movieId", review.getMovieReviews); // a member's movie
+router.get("/reviews/:type/:id", optionalUser, review.getTitleReviews); // type: film | series (TMDB id)
 router.get("/my-reviews", verifyToken, review.getMyReviews);
-router.post("/reviews", verifyToken, review.createReview);
+router.post("/reviews", verifyToken, review.createReview); // { movieId } or { type, tmdbId }, plus { rating, comment? }
 router.put("/reviews/:id", verifyToken, review.updateReview); // owner or admin
 router.delete("/reviews/:id", verifyToken, review.deleteReview); // owner or admin
 
@@ -78,6 +83,12 @@ router.get("/films/genres", film.getGenres);
 router.get("/films/discover", film.discover); // ?genre=<id>&sort=popular|rating|newest&page
 router.get("/films/:id", film.getFilm);
 
+// ---------- People (actors, from TMDB) ----------
+router.get("/people/:id", person.getPerson); // photo, biography, films and series
+
+// ---------- Where to watch (TMDB, data by JustWatch) ----------
+router.get("/watch/:type/:id", watch.getWatchOptions); // type: film | series; ?country=BD, else the visitor's own
+
 // ---------- Home hero ----------
 router.get("/hero", adminContent.getHero); // admin-picked titles, [] = use trending (always [] for ?kids=1)
 
@@ -90,13 +101,23 @@ router.post("/profiles", verifyToken, profile.createProfile); // { name, avatar,
 router.patch("/profiles/:id", verifyToken, profile.updateProfile); // { name?, avatar?, isKids?, pin?, removePin?, currentPin? }
 router.delete("/profiles/:id", verifyToken, profile.deleteProfile); // { currentPin? } — not the main profile
 router.post("/profiles/:id/unlock", verifyToken, profile.unlockProfile); // { pin } -> { unlocked, token? }
+router.post("/profiles/:id/reset-pin", verifyToken, requireRecentSignIn, profile.resetPin); // { pin? } forgotten PIN: set a new one, or none to remove the lock
 
 // ---------- Viewing history ("Continue watching"), per profile ----------
 router.get("/history/me", verifyToken, withProfile, history.getHistory); // ?limit=  newest first
 router.post("/history", verifyToken, withProfile, history.recordView); // { type: film | series | movie, id }
 router.delete("/history/me", verifyToken, withProfile, history.clearHistory);
 router.delete("/history/me/:type/:id", verifyToken, withProfile, history.removeView);
-router.get("/recommendations/me", verifyToken, withProfile, recommendation.getRecommendations); // "Because you watched …" rows
+router.get("/recommendations/me", verifyToken, withProfile, recommendation.getRecommendations); // "Because you liked / watched …" rows
+
+// ---------- Like / dislike, per profile ----------
+router.get("/likes/me/:type/:id", verifyToken, withProfile, like.getLike); // type: film | series | movie -> { value }
+router.put("/likes", verifyToken, withProfile, like.setLike); // { type, id, value: like | dislike | null }
+
+// ---------- Watched episodes, per profile ----------
+router.get("/episodes/me/next", verifyToken, withProfile, episode.getNextEpisodes); // the next episode of each series they've started
+router.get("/episodes/me/:seriesId", verifyToken, withProfile, episode.getWatched); // -> { watched: { season: [episode] } }
+router.put("/episodes/me/:seriesId", verifyToken, withProfile, episode.setWatched); // { season, episode?, watched }; no episode = whole season
 
 // ---------- Billing (Stripe Checkout, test mode) ----------
 router.post("/billing/checkout", verifyToken, billing.createCheckout); // { plan: pro | premium, interval: monthly | yearly } -> { url }
