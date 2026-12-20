@@ -328,7 +328,19 @@ DELETE /reminders/me/:type/:id
 
 Releases are `{ results }` with up to 40 films and 40 series, the most popular on TMDB in that time, each a card with `type` and `releaseDate`. A film's date is its first release anywhere, a series' date its first episode (new seasons aren't included). With `?kids=1`, new films must be rated G or PG; upcoming films rarely have a rating yet, so those are Animation / Family films.
 
-Reminders belong to the profile in use, up to 100 waiting. Dates are checked again with TMDB when the list is read, as releases often move. A title stays on the list for 30 days after it's out. Nothing is sent yet: the list is only shown in the app.
+Reminders belong to the profile in use, up to 100 waiting. Dates are checked again with TMDB when the list is read, as releases often move. A title stays on the list for 30 days after it's out. Once it's out, it shows up in the notifications below.
+
+### Notifications
+
+```http
+GET  /notifications/me           # { items: [{ id, kind, type, titleId, title, date, seen, ... }], unseen }, newest first
+POST /notifications/me/seen      # { ids: ["film-550-out"] }
+```
+
+Worked out when asked for, for the profile in use; nothing is emailed or pushed. Two kinds:
+
+- `episodes`: episodes of a series in My List from the last 14 days that aired since it was saved and aren't ticked off as watched, one notification per series (`season`, `episode`, `episodeName` of the latest, and `count`). Looks at the 40 series saved last.
+- `released`: a title with a reminder that came out in the last 30 days.
 
 ### Watched episodes
 

@@ -26,6 +26,7 @@ const collections = {
   history: db.collection("history"),
   likes: db.collection("likes"),
   reminders: db.collection("reminders"),
+  notificationsSeen: db.collection("notificationsSeen"),
   episodes: db.collection("episodes"),
   settings: db.collection("settings"),
 };
