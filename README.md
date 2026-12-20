@@ -228,13 +228,22 @@ Movies from TMDB are called **films** in the API, to keep them apart from the me
 ```http
 GET /films/lists/:list?page=   # trending (this week) | trending_today | popular | top_rated | now_playing | upcoming
 GET /films/genres              # [{ id, name }]
-GET /films/discover?genre=&sort=popular|rating|newest&page=
+GET /films/discover?genre=&sort=popular|rating|newest&page=    # plus the advanced filters below
 GET /films/:id                 # details: runtime, age rating, directors, cast, trailer key, logo URL, similar films
 ```
 
 Film and series details (`GET /films/:id`, `GET /tv/:id`) include `logoUrl`: the title's logo artwork from TMDB (English, or without text), or `null` when there is none.
 
 Films can be saved to My List like series: `POST /watchlist/films` with `{ "filmId": <TMDB id> }` and `DELETE /watchlist/me/films/:filmId` (logged in). `GET /watchlist/me/all` returns them with `type: "film"`.
+
+**Advanced filters** on `/films/discover` and `/tv/discover` need a logged-in Pro or Premium account (`401 TOKEN_MISSING` or `403 PLAN_LIMIT` otherwise); genre and sort are public. Unknown values are ignored.
+
+| Parameter | Values |
+| --- | --- |
+| `year` | `2024`, a decade such as `1990s`, or `older` (before 1970); for a series, when it first aired |
+| `minRating` | `1`–`10`; only titles with enough votes (100 for films, 50 for series) |
+| `length` | Films: `short` (under 90 min), `medium` (90–120), `long` (over 120). Series, per episode: `short` (under 30 min), `medium` (30–59), `long` (60 or more) |
+| `language` | Original language, e.g. `en`, `bn`, `ko` |
 
 ### Search
 
@@ -374,6 +383,7 @@ The portal's settings are created through the API the first time and remembered 
 | Movies you can add | 10 | unlimited | unlimited |
 | Profiles | 1 | 2 | 5 |
 | Kids profiles | no | yes | yes |
+| Advanced filters | no | yes | yes |
 
 Going over a limit gives `403 { code: "PLAN_LIMIT", limit, max, plan, message }`. Nothing is deleted when a plan ends: existing items and profiles stay, only adding more is blocked. Limits live in `src/config/plans.js`.
 
