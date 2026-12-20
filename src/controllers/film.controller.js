@@ -15,20 +15,21 @@ const dateIn = (days) => new Date(Date.now() + days * 24 * 3600 * 1000).toISOStr
 const KIDS_RATED = { certification_country: "US", certification: KIDS_MOVIE_RATINGS.join("|"), include_adult: false };
 // Each list for kids, as a discover query. Coming-soon films rarely have a rating yet,
 // so that one uses the Animation / Family genres instead.
+const KIDS_UPCOMING = {
+  with_genres: KIDS_MOVIE_GENRES.join("|"),
+  without_genres: "27|53|80", // no Horror, Thriller or Crime
+  include_adult: false,
+};
 const KIDS_LISTS = {
   trending: () => ({ ...KIDS_RATED, sort_by: "popularity.desc" }),
   trending_today: () => ({ ...KIDS_RATED, sort_by: "popularity.desc" }),
   popular: () => ({ ...KIDS_RATED, sort_by: "popularity.desc", "vote_count.gte": 50 }),
   top_rated: () => ({ ...KIDS_RATED, sort_by: "vote_average.desc", "vote_count.gte": 300 }),
   now_playing: () => ({ ...KIDS_RATED, sort_by: "popularity.desc", "primary_release_date.gte": dateIn(-60), "primary_release_date.lte": dateIn(0) }),
-  upcoming: () => ({
-    sort_by: "popularity.desc",
-    with_genres: KIDS_MOVIE_GENRES.join("|"),
-    without_genres: "27|53|80", // no Horror, Thriller or Crime
-    include_adult: false,
-    "primary_release_date.gte": dateIn(1),
-  }),
+  upcoming: () => ({ ...KIDS_UPCOMING, sort_by: "popularity.desc", "primary_release_date.gte": dateIn(1) }),
 };
+// What limits /releases/upcoming and /releases/new for kids
+const kidsQuery = (when) => (when === "upcoming" ? KIDS_UPCOMING : KIDS_RATED);
 const isKidsFilm = (m) => (m.genre_ids || []).some((g) => KIDS_MOVIE_GENRES.includes(g));
 
 // One film in a list or row
@@ -124,4 +125,4 @@ const getFilm = handleTmdb("Error fetching film", async (req, res) => {
 // Throws TmdbError (404 when the film doesn't exist).
 const fetchFilmCard = async (id) => toCard(await tmdbGet(`/movie/${id}`, {}, 24 * HOUR));
 
-module.exports = { KIDS_RATED, getList, getGenres, discover, getFilm, fetchFilmCard, toCard, isKidsFilm };
+module.exports = { KIDS_RATED, kidsQuery, getList, getGenres, discover, getFilm, fetchFilmCard, toCard, isKidsFilm };

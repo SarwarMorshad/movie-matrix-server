@@ -22,6 +22,7 @@ const KIDS_LISTS = {
   airing_today: () => ({ ...KIDS_GENRES, sort_by: "popularity.desc", "air_date.gte": dateIn(0), "air_date.lte": dateIn(0) }),
   on_the_air: () => ({ ...KIDS_GENRES, sort_by: "popularity.desc", "air_date.gte": dateIn(0), "air_date.lte": dateIn(7) }),
 };
+const kidsQuery = () => KIDS_GENRES; // what limits /releases for kids
 const isKidsSeries = (t) => (t.genre_ids || (t.genres || []).map((g) => g.id)).some((g) => KIDS_TV_GENRES.includes(g));
 
 // One series in a list or grid
@@ -176,4 +177,4 @@ const fetchSeasonNumbers = async (id) =>
 // Throws TmdbError (404 when the series doesn't exist).
 const fetchSeriesCard = async (id) => toCard(await tmdbGet(`/tv/${id}`, {}, 24 * HOUR));
 
-module.exports = { KIDS_GENRES, getList, getGenres, discover, search, getSeries, getSeason, fetchSeason, fetchSeasonNumbers, fetchSeriesCard, toCard, isKidsSeries };
+module.exports = { KIDS_GENRES, kidsQuery, getList, getGenres, discover, search, getSeries, getSeason, fetchSeason, fetchSeasonNumbers, fetchSeriesCard, toCard, isKidsSeries };
