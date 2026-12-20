@@ -265,7 +265,7 @@ A profile is `{ id, name, avatar, isPrimary, isKids, hasPin, createdAt }`. `isKi
 
 **Forgotten PIN:** `POST /profiles/:id/reset-pin` doesn't ask for the old PIN. Instead the account owner must have signed in again (password or Google) within the last 5 minutes, or it answers `403 RECENT_SIGN_IN_REQUIRED`. The time comes from the signed Firebase token.
 
-**Which profile is in use:** per-profile routes (My List and viewing history) read the `X-Profile-Id` header (missing = the main profile, for older clients) and check it belongs to the account. A PIN-locked profile also needs its token in `X-Profile-Token`, or the server answers `403 PROFILE_LOCKED`. Items saved to My List before profiles existed belong to the main profile.
+**Which profile is in use:** per-profile routes (My List, viewing history and likes) read the `X-Profile-Id` header (missing = the main profile, for older clients) and check it belongs to the account. A PIN-locked profile also needs its token in `X-Profile-Token`, or the server answers `403 PROFILE_LOCKED`. Items saved to My List before profiles existed belong to the main profile.
 
 ### Viewing history ("Continue watching")
 
@@ -280,13 +280,22 @@ DELETE /history/me               # clear this profile's history
 
 Cards are looked up on the server (TMDB or the members' movies), never taken from the client.
 
-### Recommendations ("Because you watched …")
+### Like / dislike
+
+One answer per profile and title. Only that profile sees it; it steers the recommendations below.
 
 ```http
-GET    /recommendations/me       # { rows: [{ because: { type, id, title }, items: [card] }] }
+GET /likes/me/:type/:id          # type: film | series | movie -> { value: "like" | "dislike" | null }
+PUT /likes                       # { type, id, value: "like" | "dislike" | null } — null takes it back
 ```
 
-Up to 3 rows for the profile in use, based on the titles it opened last, using TMDB's suggestions for each. Titles it already opened are left out, and none appears in two rows. Members' movies are matched to TMDB by exact title and year. In a Kids profile every title is checked against its US age rating, and unrated ones are left out.
+### Recommendations ("Because you liked / watched …")
+
+```http
+GET    /recommendations/me       # { rows: [{ because: { type, id, title, reason: "liked" | "watched" }, items: [card] }] }
+```
+
+Up to 3 rows for the profile in use, based on the titles it liked and opened last (taking turns, a like first), using TMDB's suggestions for each. Disliked titles never start a row. Titles it already opened, liked or disliked are left out, and none appears in two rows. Members' movies are matched to TMDB by exact title and year. In a Kids profile every title is checked against its US age rating, and unrated ones are left out.
 
 ### Kids profiles
 

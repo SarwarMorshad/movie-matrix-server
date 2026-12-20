@@ -79,4 +79,4 @@ const clearHistory = handle("Error clearing history", async (req, res) => {
   res.send({ cleared: deletedCount });
 });
 
-module.exports = { getHistory, recordView, removeView, clearHistory };
+module.exports = { cardFor, getHistory, recordView, removeView, clearHistory };

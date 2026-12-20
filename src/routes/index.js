@@ -18,6 +18,7 @@ const film = require("../controllers/film.controller");
 const search = require("../controllers/search.controller");
 const profile = require("../controllers/profile.controller");
 const history = require("../controllers/history.controller");
+const like = require("../controllers/like.controller");
 const recommendation = require("../controllers/recommendation.controller");
 const billing = require("../controllers/billing.controller");
 const admin = require("../controllers/admin.controller");
@@ -98,7 +99,11 @@ router.get("/history/me", verifyToken, withProfile, history.getHistory); // ?lim
 router.post("/history", verifyToken, withProfile, history.recordView); // { type: film | series | movie, id }
 router.delete("/history/me", verifyToken, withProfile, history.clearHistory);
 router.delete("/history/me/:type/:id", verifyToken, withProfile, history.removeView);
-router.get("/recommendations/me", verifyToken, withProfile, recommendation.getRecommendations); // "Because you watched …" rows
+router.get("/recommendations/me", verifyToken, withProfile, recommendation.getRecommendations); // "Because you liked / watched …" rows
+
+// ---------- Like / dislike, per profile ----------
+router.get("/likes/me/:type/:id", verifyToken, withProfile, like.getLike); // type: film | series | movie -> { value }
+router.put("/likes", verifyToken, withProfile, like.setLike); // { type, id, value: like | dislike | null }
 
 // ---------- Billing (Stripe Checkout, test mode) ----------
 router.post("/billing/checkout", verifyToken, billing.createCheckout); // { plan: pro | premium, interval: monthly | yearly } -> { url }

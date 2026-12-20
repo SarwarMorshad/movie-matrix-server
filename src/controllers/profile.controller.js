@@ -6,7 +6,7 @@ const { MAX_PROFILES, MAX_PROFILE_NAME, AVATARS, MAX_PIN_ATTEMPTS, PIN_LOCK_MINU
 
 const { getOrCreatePrimary, createSession, endSessions } = require("../services/profiles");
 
-const { profiles, watchlist, history } = collections;
+const { profiles, watchlist, history, likes } = collections;
 
 // Viewer profiles ("Who's watching?"): up to MAX_PROFILES per account, each with a
 // name, an avatar and an optional 4-digit PIN. The first (primary) profile is made
@@ -184,10 +184,11 @@ const deleteProfile = handle("Error deleting profile", async (req, res) => {
   if (profile.isPrimary) return res.status(400).send({ message: "The main profile can't be deleted" });
   if (!(await checkPin(profile, req.body?.currentPin, res))) return;
   await profiles.deleteOne({ _id: profile._id });
-  // Its list, history and unlocked devices go with it
+  // Its list, history, likes and unlocked devices go with it
   await Promise.all([
     watchlist.deleteMany({ profileId: profile._id }),
     history.deleteMany({ profileId: profile._id }),
+    likes.deleteMany({ profileId: profile._id }),
     endSessions(profile._id),
   ]);
   res.send({ deleted: true });

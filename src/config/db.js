@@ -24,6 +24,7 @@ const collections = {
   profiles: db.collection("profiles"),
   profileSessions: db.collection("profileSessions"),
   history: db.collection("history"),
+  likes: db.collection("likes"),
   settings: db.collection("settings"),
 };
 
