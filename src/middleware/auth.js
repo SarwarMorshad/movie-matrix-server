@@ -1,6 +1,6 @@
 const { getAuth } = require("../config/firebase");
 const { collections } = require("../config/db");
-const { VERIFICATION_REQUIRED_SINCE } = require("../config/auth");
+const { VERIFICATION_REQUIRED_SINCE, RECENT_SIGN_IN_MINUTES } = require("../config/auth");
 
 // Roles: "user", "admin" (manages members) and "superadmin" (the owner: also
 // manages admins, and can't be changed or banned by anyone through the API).
@@ -19,7 +19,7 @@ async function hasVerifiedEmail(auth, decoded) {
 
 // Requires a valid Firebase ID token in "Authorization: Bearer <token>" from
 // an account with a verified email. On success sets
-// req.user = { uid, email, name, picture, role }.
+// req.user = { uid, email, name, picture, role, signedInAt }.
 const verifyToken = (req, res, next) => checkToken(req, res, next, { allowUnverified: false });
 
 // Same, but also lets through email/password accounts that haven't verified
@@ -66,12 +66,22 @@ async function checkToken(req, res, next, { allowUnverified }) {
       name: decoded.name || dbUser?.name || null,
       picture: decoded.picture || dbUser?.photoURL || null,
       role: roleOf(dbUser),
+      signedInAt: new Date(decoded.auth_time * 1000), // when they last proved who they are, not when the token was refreshed
     };
     next();
   } catch (error) {
     console.error("Error checking the signed-in user:", error);
     return res.status(500).send({ message: "Couldn't check your account, please try again" });
   }
+}
+
+// Use after verifyToken, for changes that need the account owner and not just an open
+// browser: they must have signed in again within the last RECENT_SIGN_IN_MINUTES.
+function requireRecentSignIn(req, res, next) {
+  if (Date.now() - req.user.signedInAt.getTime() > RECENT_SIGN_IN_MINUTES * 60 * 1000) {
+    return res.status(403).send({ code: "RECENT_SIGN_IN_REQUIRED", message: "Please confirm it's you first" });
+  }
+  next();
 }
 
 // Use after verifyToken. Only admins get through.
@@ -83,4 +93,4 @@ function requireAdmin(req, res, next) {
 const isOwnerOrAdmin = (user, ownerEmail) =>
   isAdminRole(user.role) || (!!ownerEmail && String(ownerEmail).toLowerCase() === user.email);
 
-module.exports = { verifyToken, verifyTokenAllowUnverified, requireAdmin, isOwnerOrAdmin, roleOf, isAdminRole };
+module.exports = { verifyToken, verifyTokenAllowUnverified, requireRecentSignIn, requireAdmin, isOwnerOrAdmin, roleOf, isAdminRole };

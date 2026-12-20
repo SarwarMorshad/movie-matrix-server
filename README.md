@@ -256,11 +256,14 @@ POST   /profiles                # { name, avatar, pin? } -> 201 profile; 409 PRO
 PATCH  /profiles/:id            # { name?, avatar?, pin?, removePin?, currentPin? }
 DELETE /profiles/:id            # { currentPin? }; the main profile can't be deleted
 POST   /profiles/:id/unlock     # { pin } -> { unlocked: true }
+POST   /profiles/:id/reset-pin  # { pin? }; forgotten PIN: sets a new one, or removes the lock without `pin`
 ```
 
 A profile is `{ id, name, avatar, isPrimary, isKids, hasPin, createdAt }`. `isKids: true` makes it a Kids profile (not allowed for the main profile). Names are 1–20 characters and unique per account (ignoring case). `avatar` is one of `avatar-1` … `avatar-12` (drawn by the client).
 
 **PIN lock:** a PIN is 4 digits, stored as a salted scrypt hash and never returned. Changing or removing the PIN, or deleting a locked profile, needs `currentPin`. A wrong PIN gives `403 WRONG_PIN`; after 5 wrong tries the profile is locked for 5 minutes (`429 PIN_LOCKED`). The right PIN on `POST /profiles/:id/unlock` returns a `token` (valid 30 days; only its hash is stored). Changing or removing a PIN signs every device out of that profile.
+
+**Forgotten PIN:** `POST /profiles/:id/reset-pin` doesn't ask for the old PIN. Instead the account owner must have signed in again (password or Google) within the last 5 minutes, or it answers `403 RECENT_SIGN_IN_REQUIRED`. The time comes from the signed Firebase token.
 
 **Which profile is in use:** per-profile routes (My List and viewing history) read the `X-Profile-Id` header (missing = the main profile, for older clients) and check it belongs to the account. A PIN-locked profile also needs its token in `X-Profile-Token`, or the server answers `403 PROFILE_LOCKED`. Items saved to My List before profiles existed belong to the main profile.
 
