@@ -22,6 +22,7 @@ const search = require("../controllers/search.controller");
 const profile = require("../controllers/profile.controller");
 const history = require("../controllers/history.controller");
 const like = require("../controllers/like.controller");
+const release = require("../controllers/release.controller");
 const episode = require("../controllers/episode.controller");
 const recommendation = require("../controllers/recommendation.controller");
 const billing = require("../controllers/billing.controller");
@@ -115,6 +116,12 @@ router.get("/surprise/me", verifyToken, withProfile, recommendation.getSurprise)
 // ---------- Like / dislike, per profile ----------
 router.get("/likes/me/:type/:id", verifyToken, withProfile, like.getLike); // type: film | series | movie -> { value }
 router.put("/likes", verifyToken, withProfile, like.setLike); // { type, id, value: like | dislike | null }
+
+// ---------- New & upcoming, and "Remind me" per profile ----------
+router.get("/releases/:when", release.getReleases); // when: upcoming | new -> films and series by date
+router.get("/reminders/me", verifyToken, withProfile, release.getReminders); // soonest first
+router.post("/reminders", verifyToken, withProfile, release.addReminder); // { type: film | series, id }
+router.delete("/reminders/me/:type/:id", verifyToken, withProfile, release.removeReminder);
 
 // ---------- Watched episodes, per profile ----------
 router.get("/episodes/me/next", verifyToken, withProfile, episode.getNextEpisodes); // the next episode of each series they've started
