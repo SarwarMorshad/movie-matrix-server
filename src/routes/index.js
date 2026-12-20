@@ -7,6 +7,7 @@
 const express = require("express");
 const { verifyToken, verifyTokenAllowUnverified, optionalUser, requireRecentSignIn, requireAdmin } = require("../middleware/auth");
 const { withProfile } = require("../middleware/profile");
+const { advancedFilters } = require("../middleware/plan");
 
 const stats = require("../controllers/stats.controller");
 const movie = require("../controllers/movie.controller");
@@ -72,7 +73,7 @@ router.get("/stats/watchlist-count/me", verifyToken, withProfile, watchlist.getW
 // ---------- TV series (from TMDB, cached in MongoDB) ----------
 router.get("/tv/lists/:list", tv.getList); // trending | trending_today | popular | top_rated | airing_today | on_the_air; ?page
 router.get("/tv/genres", tv.getGenres);
-router.get("/tv/discover", tv.discover); // ?genre=<id>&sort=popular|rating|newest&page
+router.get("/tv/discover", advancedFilters, tv.discover); // ?genre=<id>&sort=popular|rating|newest&page, plus year, minRating, length, language (Pro and Premium)
 router.get("/tv/search", tv.search); // ?q=&page
 router.get("/tv/:id", tv.getSeries);
 router.get("/tv/:id/season/:number", tv.getSeason);
@@ -80,7 +81,7 @@ router.get("/tv/:id/season/:number", tv.getSeason);
 // ---------- Films (movies from TMDB, cached in MongoDB) ----------
 router.get("/films/lists/:list", film.getList); // trending | trending_today | popular | top_rated | now_playing | upcoming; ?page
 router.get("/films/genres", film.getGenres);
-router.get("/films/discover", film.discover); // ?genre=<id>&sort=popular|rating|newest&page
+router.get("/films/discover", advancedFilters, film.discover); // same as /tv/discover
 router.get("/films/:id", film.getFilm);
 
 // ---------- People (actors, from TMDB) ----------

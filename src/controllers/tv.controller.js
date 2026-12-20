@@ -1,6 +1,7 @@
 const { tmdbGet, image } = require("../services/tmdb");
 const { HOUR, handleTmdb, round1, yearOf, pageOf, positiveInt, pickTrailerKey, pickLogoPath, toPage: toPageOf } = require("../utils/tmdbShape");
 const { KIDS_TV_RATINGS, KIDS_TV_GENRES, KIDS_TV_EXCLUDED_GENRES, isKidsRequest } = require("../config/kids");
+const { addFilters } = require("../utils/discoverFilters");
 
 // TV series from TMDB, reshaped into the simple objects the client uses.
 
@@ -57,6 +58,7 @@ const getGenres = handleTmdb("Error fetching TV genres", async (req, res) => {
 });
 
 // GET /tv/discover?genre=<id>&sort=popular|rating|newest&page=
+// &year=2024|1990s|older &minRating= &length=short|medium|long &language=en  (advanced filters, see utils/discoverFilters)
 const discover = handleTmdb("Error discovering TV", async (req, res) => {
   const params = { page: pageOf(req), sort_by: SORTS[req.query.sort] || SORTS.popular };
   const genre = positiveInt(req.query.genre);
@@ -64,6 +66,7 @@ const discover = handleTmdb("Error discovering TV", async (req, res) => {
   // Without a vote floor, "top rated" fills up with shows that have one 10/10 vote
   if (req.query.sort === "rating") params["vote_count.gte"] = 200;
   if (req.query.sort === "newest") params["first_air_date.lte"] = new Date().toISOString().slice(0, 10);
+  addFilters(params, req.query, "series");
   if (isKidsRequest(req)) {
     // A picked genre AND (Kids or Family)
     params.with_genres = [genre, KIDS_GENRES.with_genres].filter(Boolean).join(",");

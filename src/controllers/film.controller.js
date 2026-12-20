@@ -1,6 +1,7 @@
 const { tmdbGet, image } = require("../services/tmdb");
 const { HOUR, handleTmdb, round1, yearOf, pageOf, positiveInt, pickTrailerKey, pickLogoPath, toPage } = require("../utils/tmdbShape");
 const { KIDS_MOVIE_RATINGS, KIDS_MOVIE_GENRES, isKidsRequest } = require("../config/kids");
+const { addFilters } = require("../utils/discoverFilters");
 
 // Movies from TMDB ("films", to keep them apart from the members' movies in
 // MongoDB), reshaped into the simple objects the client uses.
@@ -62,6 +63,7 @@ const getGenres = handleTmdb("Error fetching film genres", async (req, res) => {
 });
 
 // GET /films/discover?genre=<id>&sort=popular|rating|newest&page=
+// &year=2024|1990s|older &minRating= &length=short|medium|long &language=en  (advanced filters, see utils/discoverFilters)
 const discover = handleTmdb("Error discovering films", async (req, res) => {
   const params = { page: pageOf(req), sort_by: SORTS[req.query.sort] || SORTS.popular };
   const genre = positiveInt(req.query.genre);
@@ -72,6 +74,7 @@ const discover = handleTmdb("Error discovering films", async (req, res) => {
     params["primary_release_date.lte"] = new Date().toISOString().slice(0, 10);
     params["vote_count.gte"] = 20; // skip near-unknown titles
   }
+  addFilters(params, req.query, "film");
   if (isKidsRequest(req)) Object.assign(params, KIDS_RATED);
   res.send(toPage(await tmdbGet("/discover/movie", params, 6 * HOUR), toCard));
 });
