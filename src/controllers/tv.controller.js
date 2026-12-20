@@ -119,6 +119,7 @@ const getSeries = handleTmdb("Error fetching series", async (req, res) => {
         posterUrl: image(s.poster_path, "w342"),
       })),
     cast: (t.credits?.cast || []).slice(0, 12).map((c) => ({
+      id: c.id, // opens /people/:id
       name: c.name,
       character: c.character,
       photoUrl: image(c.profile_path, "w185"),

@@ -15,6 +15,7 @@ const watchlist = require("../controllers/watchlist.controller");
 const user = require("../controllers/user.controller");
 const tv = require("../controllers/tv.controller");
 const film = require("../controllers/film.controller");
+const person = require("../controllers/person.controller");
 const watch = require("../controllers/watch.controller");
 const search = require("../controllers/search.controller");
 const profile = require("../controllers/profile.controller");
@@ -80,6 +81,9 @@ router.get("/films/lists/:list", film.getList); // trending | popular | top_rate
 router.get("/films/genres", film.getGenres);
 router.get("/films/discover", film.discover); // ?genre=<id>&sort=popular|rating|newest&page
 router.get("/films/:id", film.getFilm);
+
+// ---------- People (actors, from TMDB) ----------
+router.get("/people/:id", person.getPerson); // photo, biography, films and series
 
 // ---------- Where to watch (TMDB, data by JustWatch) ----------
 router.get("/watch/:type/:id", watch.getWatchOptions); // type: film | series; ?country=BD, else the visitor's own
