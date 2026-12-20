@@ -195,7 +195,7 @@ Authorization: Bearer <firebase-id-token>
 
 | Access | Routes |
 | --- | --- |
-| Public | `GET /movies`, `/movies/:id`, `/movies-top-rated`, `/movies-recent`, `/movies-browse`, `/reviews/:movieId`, `/reviews/:type/:id`, `/stats/*`, all `/tv/*`, `/films/*` and `/watch/*` routes |
+| Public | `GET /movies`, `/movies/:id`, `/movies-top-rated`, `/movies-recent`, `/movies-browse`, `/reviews/:movieId`, `/reviews/:type/:id`, `/stats/*`, all `/tv/*`, `/films/*`, `/people/*` and `/watch/*` routes |
 | Logged in | `POST /movies`, `POST /reviews`, `GET /my-movies`, `GET /my-reviews`, `POST /users`, `GET /users/me`, `PATCH /users/me`, watchlist routes |
 | Owner or admin | `PUT/DELETE /movies/:id`, `PUT/DELETE /reviews/:id` |
 
@@ -280,6 +280,15 @@ DELETE /history/me               # clear this profile's history
 
 Cards are looked up on the server (TMDB or the members' movies), never taken from the client.
 
+### People
+
+```http
+GET /people/:id                  # TMDB person id, from `cast[].id` on a film or series
+                                 # { id, name, photoUrl, job, biography, birthday, deathday, birthplace, knownFor, films, series }
+```
+
+`films` and `series` are newest first and `knownFor` is the 12 most voted-for titles; each card also has the person's `role`. Directing and creating count as well as acting. Talk shows, news, documentaries about them and other appearances as themselves are left out, unless that's all there is.
+
 ### Where to watch
 
 ```http
@@ -313,6 +322,7 @@ While a Kids profile is in use, the client adds `?kids=1` to catalogue requests,
 - **Films** (`/films/lists/:list`, `/films/discover`): only US ratings G and PG. "Coming soon" uses the Animation / Family genres, since unreleased films rarely have a rating yet.
 - **TV** (`/tv/lists/:list`, `/tv/discover`): TMDB can't filter TV by rating, so the Kids and Family genres are used (without Crime, Drama, War & Politics).
 - **Title pages** (`/films/:id`, `/tv/:id`): anything rated above PG / TV-PG (or an unrated film) gives `403 KIDS_BLOCKED`; "More like this" is filtered too.
+- **People** (`/people/:id`): only films rated G or PG, and series from the same genres as the TV rows.
 - **Search** keeps only Animation / Family films and Kids / Family series; **members' movies** (`/movies-top-rated`, `/movies-recent`, `/movies-browse`) only the Animation genre.
 
 `kids=1` is a viewing filter set by the app, not a security boundary.
