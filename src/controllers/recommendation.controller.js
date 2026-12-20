@@ -6,13 +6,14 @@ const { KIDS_MOVIE_RATINGS, KIDS_TV_RATINGS } = require("../config/kids");
 const film = require("./film.controller");
 const tv = require("./tv.controller");
 
-const { history } = collections;
+const { history, likes } = collections;
 
-// "Because you watched …" rows, from what the profile in use opened last. The
-// suggestions are TMDB's own for each title. Runs after verifyToken + withProfile.
+// "Because you liked …" and "Because you watched …" rows, from what the profile in use
+// liked and opened last. The suggestions are TMDB's own for each title. Runs after
+// verifyToken + withProfile.
 
 const ROWS = 3;
-const SEEDS = 8; // latest titles to try, in case some have no suggestions
+const SEEDS = 8; // titles to try, in case some have no suggestions
 const MIN_ITEMS = 5; // a shorter row isn't worth showing
 const WEEK = 7 * 24 * HOUR;
 
@@ -21,17 +22,18 @@ const KINDS = {
   series: { path: "/tv", toCard: tv.toCard },
 };
 
+const titleKey = (entry) => `${entry.type}-${entry.titleId}`; // of a history or like entry
 const sameTitle = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
 
-// The TMDB title behind a history entry: { type: "film" | "series", id, title }.
+// The TMDB title behind a history or like entry: { type: "film" | "series", id, title }.
 // Members' movies have no TMDB id, so they're matched by exact title and year.
-async function seedOf({ type, titleId, card }) {
-  if (KINDS[type]) return { type, id: titleId, title: card?.title };
+async function seedOf({ type, titleId, card, reason }) {
+  if (KINDS[type]) return { type, id: titleId, title: card?.title, reason };
   const year = card?.releaseYear;
   if (!card?.title || !year) return null;
   const found = await tmdbGet("/search/movie", { query: card.title, year, include_adult: false }, WEEK);
   const match = (found.results || []).find((m) => sameTitle(m.title, card.title));
-  return match ? { type: "film", id: match.id, title: card.title } : null;
+  return match ? { type: "film", id: match.id, title: card.title, reason } : null;
 }
 
 // Kids profiles: only titles whose US rating is known and allowed. Genres aren't
@@ -50,7 +52,7 @@ async function allowedForKids(type, id) {
   }
 }
 
-// { seed, items } for one history entry, or null when there's nothing to suggest
+// { seed, items } for one history or like entry, or null when there's nothing to suggest
 async function suggestionsFor(entry, isKids) {
   try {
     const seed = await seedOf(entry);
@@ -69,20 +71,41 @@ async function suggestionsFor(entry, isKids) {
   }
 }
 
-// GET /recommendations/me -> { rows: [{ because: { type, id, title }, items: [card] }] }
-// Up to 3 rows, latest title first. Titles the profile already opened are left
-// out, and none appears in two rows.
+// The titles to base rows on: likes and opened titles take turns, each newest first, starting
+// with a like. That way old likes don't push out what was opened lately. Disliked titles never count.
+function pickSeeds(liked, opened) {
+  const rest = opened.filter((h) => !liked.some((l) => titleKey(l) === titleKey(h)));
+  const seeds = [];
+  for (let i = 0; i < Math.max(liked.length, rest.length) && seeds.length < SEEDS; i++) {
+    if (liked[i]) seeds.push({ ...liked[i], reason: "liked" });
+    if (rest[i]) seeds.push({ ...rest[i], reason: "watched" });
+  }
+  return seeds.slice(0, SEEDS);
+}
+
+// GET /recommendations/me -> { rows: [{ because: { type, id, title, reason: "liked" | "watched" }, items: [card] }] }
+// Up to 3 rows. Titles the profile already opened, liked or disliked are left out, and none
+// appears in two rows.
 const getRecommendations = handle("Error fetching recommendations", async (req, res) => {
   if (!isConfigured()) return res.send({ rows: [] });
 
-  const seen = await history.find({ uid: req.user.uid, profileId: req.profile.id }).sort({ viewedAt: -1 }).toArray();
+  const own = { uid: req.user.uid, profileId: req.profile.id };
+  const [opened, rated] = await Promise.all([
+    history.find(own).sort({ viewedAt: -1 }).toArray(),
+    likes.find(own).sort({ updatedAt: -1 }).toArray(),
+  ]);
+  const disliked = new Set(rated.filter((l) => l.value === "dislike").map(titleKey));
+  const seeds = pickSeeds(
+    rated.filter((l) => l.value === "like"),
+    opened.filter((h) => !disliked.has(titleKey(h)))
+  );
   const keyOf = (t) => `${t.type}-${t.id}`;
-  const used = new Set(seen.map((h) => `${h.type}-${h.titleId}`));
+  const used = new Set([...opened, ...rated].map(titleKey));
   const usedSeeds = new Set();
   const rows = [];
   // A few titles at a time, so TMDB isn't asked for more than the rows need
-  for (let i = 0; i < SEEDS && rows.length < ROWS; i += ROWS) {
-    const batch = seen.slice(i, Math.min(i + ROWS, SEEDS));
+  for (let i = 0; i < seeds.length && rows.length < ROWS; i += ROWS) {
+    const batch = seeds.slice(i, i + ROWS);
     const found = (await Promise.all(batch.map((entry) => suggestionsFor(entry, req.profile.isKids)))).filter(Boolean);
     found.forEach((f) => used.add(keyOf(f.seed))); // a members' movie's TMDB twin counts as opened too
     for (const { seed, items } of found) {
