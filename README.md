@@ -274,7 +274,7 @@ A profile is `{ id, name, avatar, isPrimary, isKids, hasPin, createdAt }`. `isKi
 
 **Forgotten PIN:** `POST /profiles/:id/reset-pin` doesn't ask for the old PIN. Instead the account owner must have signed in again (password or Google) within the last 5 minutes, or it answers `403 RECENT_SIGN_IN_REQUIRED`. The time comes from the signed Firebase token.
 
-**Which profile is in use:** per-profile routes (My List, viewing history, likes and watched episodes) read the `X-Profile-Id` header (missing = the main profile, for older clients) and check it belongs to the account. A PIN-locked profile also needs its token in `X-Profile-Token`, or the server answers `403 PROFILE_LOCKED`. Items saved to My List before profiles existed belong to the main profile.
+**Which profile is in use:** per-profile routes (My List, viewing history, likes, reminders and watched episodes) read the `X-Profile-Id` header (missing = the main profile, for older clients) and check it belongs to the account. A PIN-locked profile also needs its token in `X-Profile-Token`, or the server answers `403 PROFILE_LOCKED`. Items saved to My List before profiles existed belong to the main profile.
 
 ### Viewing history ("Continue watching")
 
@@ -315,6 +315,20 @@ One answer per profile and title. Only that profile sees it; it steers the recom
 GET /likes/me/:type/:id          # type: film | series | movie -> { value: "like" | "dislike" | null }
 PUT /likes                       # { type, id, value: "like" | "dislike" | null } — null takes it back
 ```
+
+### New & upcoming, reminders
+
+```http
+GET    /releases/upcoming        # the next 180 days, soonest first (public)
+GET    /releases/new             # the last 30 days, newest first (public)
+GET    /reminders/me             # { items }, soonest first, undated last
+POST   /reminders                # { type: "film" | "series", id }; 400 ALREADY_RELEASED, 409 REMINDER_LIMIT
+DELETE /reminders/me/:type/:id
+```
+
+Releases are `{ results }` with up to 40 films and 40 series, the most popular on TMDB in that time, each a card with `type` and `releaseDate`. A film's date is its first release anywhere, a series' date its first episode (new seasons aren't included). With `?kids=1`, new films must be rated G or PG; upcoming films rarely have a rating yet, so those are Animation / Family films.
+
+Reminders belong to the profile in use, up to 100 waiting. Dates are checked again with TMDB when the list is read, as releases often move. A title stays on the list for 30 days after it's out. Nothing is sent yet: the list is only shown in the app.
 
 ### Watched episodes
 
