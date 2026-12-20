@@ -195,7 +195,7 @@ Authorization: Bearer <firebase-id-token>
 
 | Access | Routes |
 | --- | --- |
-| Public | `GET /movies`, `/movies/:id`, `/movies-top-rated`, `/movies-recent`, `/movies-browse`, `/reviews/:movieId`, `/reviews/:type/:id`, `/stats/*`, all `/tv/*` and `/films/*` routes |
+| Public | `GET /movies`, `/movies/:id`, `/movies-top-rated`, `/movies-recent`, `/movies-browse`, `/reviews/:movieId`, `/reviews/:type/:id`, `/stats/*`, all `/tv/*`, `/films/*` and `/watch/*` routes |
 | Logged in | `POST /movies`, `POST /reviews`, `GET /my-movies`, `GET /my-reviews`, `POST /users`, `GET /users/me`, `PATCH /users/me`, watchlist routes |
 | Owner or admin | `PUT/DELETE /movies/:id`, `PUT/DELETE /reviews/:id` |
 
@@ -279,6 +279,15 @@ DELETE /history/me               # clear this profile's history
 ```
 
 Cards are looked up on the server (TMDB or the members' movies), never taken from the client.
+
+### Where to watch
+
+```http
+GET /watch/:type/:id?country=BD  # type: film | series (TMDB id)
+                                 # { country, countries, link, stream, free, ads, rent, buy }
+```
+
+Streaming services, shops and rentals that have the title in one country, each as `{ id, name, logoUrl }`. Without `country` it's the visitor's own, from the `x-vercel-ip-country` header Vercel adds (`US` on a local server). `countries` lists the country codes with any service for the title. The data comes from JustWatch through TMDB, and JustWatch must be credited where it's shown.
 
 ### Like / dislike
 
